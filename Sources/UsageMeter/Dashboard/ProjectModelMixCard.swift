@@ -49,16 +49,21 @@ struct ProjectModelMixCard: View {
                 Text("Which model you're using in each project · all time")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            // Each row is normalized to 100% — the card's message is the MIX,
+            // not the magnitude (that's the By-project table). On an absolute
+            // shared axis one dominant project crushes every other row's
+            // segments into unreadable slivers.
             Chart(breakdown) { project in
                 ForEach(project.segments) { segment in
                     BarMark(
-                        x: .value("Tokens", segment.tokens),
+                        x: .value("Share", segment.percent),
                         y: .value("Project", rowLabel(for: project))
                     )
                     .foregroundStyle(Theme.modelColor(segment.family))
                     .cornerRadius(3)
                 }
             }
+            .chartXScale(domain: 0...100)
             .chartOverlay { proxy in
                 GeometryReader { geo in
                     Rectangle().fill(.clear).contentShape(Rectangle())
@@ -76,7 +81,9 @@ struct ProjectModelMixCard: View {
                 AxisMarks { value in
                     AxisGridLine()
                     AxisValueLabel {
-                        if let i = value.as(Int.self) { Text(Formatting.axisTokens(i)).font(.caption2) }
+                        if let share = value.as(Double.self) {
+                            Text(Formatting.percent(share)).font(.caption2)
+                        }
                     }
                 }
             }
@@ -106,14 +113,15 @@ struct ProjectModelMixCard: View {
     private func hoverCaption(_ project: ProjectBreakdown, _ segment: ProjectBreakdown.Segment) -> some View {
         HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 2).fill(Theme.modelColor(segment.family)).frame(width: 10, height: 10)
-            Text("\(project.displayName) · \(segment.family.displayName): "
+            Text("\(rowLabel(for: project)) · \(segment.family.displayName): "
                  + "\(Formatting.tokens(segment.tokens)) (\(Formatting.percent(segment.percent)))")
         }
         .font(.caption).foregroundStyle(.secondary)
     }
 
     /// Map a hover location to the project row (categorical y) and the
-    /// stacked segment under the pointer (cumulative x within that row).
+    /// stacked segment under the pointer (cumulative share within that row —
+    /// every row spans the full 0–100% axis, so there is no gutter case).
     private func nearestSegment(at location: CGPoint, proxy: ChartProxy, geo: GeometryProxy)
         -> (project: ProjectBreakdown, segment: ProjectBreakdown.Segment)? {
         let plotFrame = geo[proxy.plotFrame!]
@@ -122,19 +130,15 @@ struct ProjectModelMixCard: View {
         let y = location.y - plotFrame.minY
         guard let projectName: String = proxy.value(atY: y),
               let project = breakdown.first(where: { rowLabel(for: $0) == projectName }),
-              let tokenX: Int = proxy.value(atX: x)
+              let shareX: Double = proxy.value(atX: x)
         else { return nil }
-        // The x-axis domain is shared across all rows (Swift Charts scales one
-        // axis to the max bar total), so a shorter project's bar leaves empty
-        // space to the right of it, still inside the plot/row band. Hovering
-        // that gutter is past the project's actual data — report nothing
-        // rather than falling back to its last segment.
-        guard tokenX <= project.totalTokens else { return nil }
-        var cumulative = 0
+        var cumulative = 0.0
         for segment in project.segments {
-            cumulative += segment.tokens
-            if tokenX <= cumulative { return (project, segment) }
+            cumulative += segment.percent
+            if shareX <= cumulative { return (project, segment) }
         }
+        // Rounded percents can sum to fractionally under 100 — the remainder
+        // still belongs to the last segment.
         return project.segments.last.map { (project, $0) }
     }
 }

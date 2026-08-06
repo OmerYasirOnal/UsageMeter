@@ -183,6 +183,18 @@ import Foundation
         #expect(averages.filter { $0.weekday != 2 }.allSatisfy { $0.averageTokens == 0 })
     }
 
+    @Test func weekdayAveragesClampDivisorToObservedWindow() {
+        // Only 2 weeks of history inside the default 12-week window: two Mondays
+        // at 200. The divisor is the weekday's occurrences since the first data
+        // day — Monday averages 200, not 400/12.
+        let points = [point("2026-06-15", 200), point("2026-06-22", 200)]
+        let now = TestTime.date("2026-06-28T12:00:00Z") // Sunday
+        let averages = DashboardMetrics.weekdayAverages(points, now: now, calendar: utcCalendar())
+        let monday = averages.first { $0.weekday == 2 }!
+        #expect(monday.averageTokens == 200)
+        #expect(DashboardMetrics.weekdayObservedWeeks(points, now: now, calendar: utcCalendar()) == 2)
+    }
+
     // MARK: - Project × model breakdown
 
     @Test func projectModelBreakdownComputesPercentagesAndSortOrder() {

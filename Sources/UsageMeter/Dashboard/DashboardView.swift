@@ -47,7 +47,9 @@ struct DashboardView: View {
                     emptyStateCard
                 } else {
                     historyCard(points)
-                    insightsRow(insights)
+                    // An empty range renders the chart's own empty message; a row
+                    // of zero-cards under it would just restate "nothing here".
+                    if insights.totalTokens > 0 { insightsRow(insights) }
                     weekdayCard(all)
                     activityCard(all)
                     claudeCodeSummary
@@ -88,15 +90,15 @@ struct DashboardView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Dashboard").font(.largeTitle.bold())
-                Text("Your Claude usage at a glance — free & private. Only token counts, models, and timestamps are read.")
+                Text("Your Claude usage at a glance. Only token counts, models, and timestamps are read — everything stays on this Mac.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
             Menu {
-                Button { exportCSV() } label: { Label("Export CSV (current range)", systemImage: "tablecells") }
-                Button { exportImage() } label: { Label("Export image (PNG)", systemImage: "photo") }
+                Button { exportCSV() } label: { Label("Export CSV (Current Range)", systemImage: "tablecells") }
+                Button { exportImage() } label: { Label("Export Image (PNG)", systemImage: "photo") }
                 Divider()
-                Button { exportTeamSummary() } label: { Label("Team summary (.umteam)", systemImage: "person.2") }
+                Button { exportTeamSummary() } label: { Label("Export Team Summary (.umteam)", systemImage: "person.2") }
             } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
             }
@@ -233,7 +235,7 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Usage History").font(.title3.bold())
+                    Text("Usage history").font(.title3.bold())
                     Text("Claude Code tokens per day").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -424,8 +426,8 @@ struct DashboardView: View {
 
     // MARK: - Weekday profile
 
-    /// Average tokens per weekday (last 12 weeks) — "which days do I actually
-    /// work". Today's weekday carries the full data ink; the rest stay muted.
+    /// Average tokens per weekday (up to the last 12 weeks) — "which days do I
+    /// actually work". Today's weekday carries the full data ink; the rest stay muted.
     @ViewBuilder
     private func weekdayCard(_ allPoints: [DailyPoint]) -> some View {
         let averages = DashboardMetrics.weekdayAverages(allPoints)
@@ -434,10 +436,12 @@ struct DashboardView: View {
             let symbols = Calendar.current.shortWeekdaySymbols // index 0 = Sunday
             // Present in the user's week order (firstWeekday-based).
             let ordered = orderedByFirstWeekday(averages)
+            let observedWeeks = DashboardMetrics.weekdayObservedWeeks(allPoints)
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Weekly rhythm").font(.title3.bold())
-                    Text("Average tokens by weekday · last 12 weeks").font(.caption).foregroundStyle(.secondary)
+                    Text("Average tokens by weekday · last \(observedWeeks == 1 ? "week" : "\(observedWeeks) weeks")")
+                        .font(.caption).foregroundStyle(.secondary)
                     if let caption = weekdayComparisonCaption(averages, todayWeekday: todayWeekday) {
                         Text(caption).font(.caption).foregroundStyle(.secondary)
                     }
@@ -560,7 +564,7 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
                 Text("By model").font(.title3.bold())
-                Text(range == .all ? "· all time" : "· last \(range.label.lowercased())")
+                Text("· \(range.proseLabel)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(models) { m in

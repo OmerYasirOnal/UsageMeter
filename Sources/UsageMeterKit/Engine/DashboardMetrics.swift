@@ -113,6 +113,16 @@ public enum DashboardRange: Sendable, Equatable, CaseIterable {
         case .all: return nil
         }
     }
+
+    /// Running-text form for card subtitles ("By model · last 7 days").
+    public var proseLabel: String {
+        switch self {
+        case .days7: return "last 7 days"
+        case .days30: return "last 30 days"
+        case .days90: return "last 90 days"
+        case .all: return "all time"
+        }
+    }
 }
 
 /// Pure transforms from `ClaudeCodeStats` to chart/insight data — testable, no UI.
@@ -165,8 +175,10 @@ public enum DashboardMetrics {
     }
 
     /// Average tokens per weekday over the last `weeks` calendar weeks, dividing
-    /// by the weekday's OCCURRENCES (missing days count as zero days). Returned
-    /// for all 7 `Calendar` weekdays (1 = Sunday … 7 = Saturday).
+    /// by the weekday's OCCURRENCES in the observed window (first data day within
+    /// the cutoff → today; missing days inside it count as zero days), so a short
+    /// history isn't understated by a fixed divisor. Returned for all 7
+    /// `Calendar` weekdays (1 = Sunday … 7 = Saturday).
     public static func weekdayAverages(
         _ points: [DailyPoint], weeks: Int = 12, now: Date = Date(), calendar: Calendar = .current
     ) -> [WeekdayAverage] {
@@ -175,12 +187,37 @@ public enum DashboardMetrics {
               let cutoff = calendar.date(byAdding: .day, value: -(weeks * 7 - 1), to: startOfToday)
         else { return [] }
         var totals = [Int: Int]()
+        var earliest: Date?
         for point in points where point.date >= cutoff && point.date <= startOfToday {
             totals[calendar.component(.weekday, from: point.date), default: 0] += point.tokens
+            if earliest.map({ point.date < $0 }) ?? true { earliest = point.date }
+        }
+        var occurrences = [Int: Int]()
+        var day = calendar.startOfDay(for: earliest ?? cutoff)
+        while day <= startOfToday {
+            occurrences[calendar.component(.weekday, from: day), default: 0] += 1
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
         }
         return (1...7).map { weekday in
-            WeekdayAverage(weekday: weekday, averageTokens: (totals[weekday] ?? 0) / weeks)
+            WeekdayAverage(weekday: weekday,
+                           averageTokens: (totals[weekday] ?? 0) / max(1, occurrences[weekday] ?? 0))
         }
+    }
+
+    /// Whole weeks the weekday window actually covers (1...weeks) — drives the
+    /// "· last N weeks" caption so it matches what `weekdayAverages` measured.
+    public static func weekdayObservedWeeks(
+        _ points: [DailyPoint], weeks: Int = 12, now: Date = Date(), calendar: Calendar = .current
+    ) -> Int {
+        let startOfToday = calendar.startOfDay(for: now)
+        guard weeks > 0,
+              let cutoff = calendar.date(byAdding: .day, value: -(weeks * 7 - 1), to: startOfToday),
+              let earliest = points.map(\.date).filter({ $0 >= cutoff && $0 <= startOfToday }).min(),
+              let days = calendar.dateComponents(
+                  [.day], from: calendar.startOfDay(for: earliest), to: startOfToday).day
+        else { return weeks }
+        return min(weeks, max(1, Int((Double(days + 1) / 7.0).rounded(.up))))
     }
 
     /// Fractional change of the last 7 COMPLETE days vs the 7 before them
