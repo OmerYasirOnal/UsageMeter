@@ -4,9 +4,11 @@ import UsageMeterKit
 
 /// The menu-bar item: a gauge glyph whose ring fills to the live account
 /// session % in the gauge-brand purple (escalating to amber/red as the limit
-/// nears); when logged out it's just the empty track, with today's Claude Code
-/// tokens shown optionally. The "%" text's tint falls back to the service-status
-/// color.
+/// nears). With no session metric (local-only build / logged out) the ring
+/// falls back to the active 5-hour block's *elapsed-time* fraction in neutral
+/// data ink — it shows time, not quota, so it never escalates — and with no
+/// active block either it's just the empty track. Today's Claude Code tokens
+/// shown optionally. The "%" text's tint falls back to the service-status color.
 ///
 /// Note: AppKit snapshots the menu-bar label to a static image, so a live
 /// `Canvas` silently drops out and breaks the layout. `MenuBarGaugeRenderer`
@@ -23,10 +25,12 @@ struct MenuBarLabel: View {
             if DemoData.isEnabled {
                 Text("DEMO").font(.system(size: 10, weight: .bold, design: .rounded))
             }
-            Image(nsImage: MenuBarGaugeRenderer.render(
-                percent: sessionPercent,
-                fillColor: NSColor(Theme.gaugeFillColor(sessionPercent ?? 0))))
-                .renderingMode(.original)
+            // Periodic so the elapsed-time fill keeps advancing between data
+            // refreshes (the session-% path re-renders on refresh anyway).
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Image(nsImage: gaugeImage(now: context.date))
+                    .renderingMode(.original)
+            }
             if model.settings.showPercentInMenuBar, let session = model.snapshot.account?.session {
                 Text("\(session.displayPercent)%").monospacedDigit()
             } else if model.settings.showTokensInMenuBar {
@@ -37,6 +41,10 @@ struct MenuBarLabel: View {
         }
         .foregroundStyle(tint)
         .onAppear {
+            // The status-bar window exists by now — pin it back to the system
+            // appearance in case a forced Light/Dark theme was applied at
+            // launch, before the window was created.
+            model.pinStatusBarAppearance()
             // Self-test / screenshot hooks: open a window on launch when requested.
             #if !APPSTORE
             if !didAutoOpen, ProcessInfo.processInfo.environment["USAGEMETER_OPEN_LOGIN"] == "1" {
@@ -62,6 +70,24 @@ struct MenuBarLabel: View {
     /// Live account session %, or `nil` when logged out / local-only. Drives both
     /// the gauge fill fraction and its color.
     private var sessionPercent: Double? { model.snapshot.account?.session?.percent }
+
+    /// The ring image: session % when available; otherwise the active 5-hour
+    /// block's elapsed-time fraction in `Theme.data` — deliberately no
+    /// amber/red escalation, elapsed time isn't a limit nearing. Neither →
+    /// the empty track (genuinely no claim to make).
+    private func gaugeImage(now: Date) -> NSImage {
+        if let sessionPercent {
+            return MenuBarGaugeRenderer.render(
+                fraction: GaugeGeometry.fillFraction(percent: sessionPercent),
+                fillColor: NSColor(Theme.gaugeFillColor(sessionPercent)))
+        }
+        if let block = model.snapshot.claudeCode.activeBlock {
+            return MenuBarGaugeRenderer.render(
+                fraction: GaugeGeometry.blockFraction(start: block.start, end: block.end, now: now),
+                fillColor: NSColor(Theme.data))
+        }
+        return MenuBarGaugeRenderer.render(fraction: nil, fillColor: NSColor(Theme.data))
+    }
 
     /// Menu-bar color means "act now": template-neutral all day, warning/danger
     /// only when the session limit nears, status color only during an incident.

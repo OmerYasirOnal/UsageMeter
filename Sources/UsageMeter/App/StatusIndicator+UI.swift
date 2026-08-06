@@ -8,7 +8,7 @@ extension StatusIndicator {
         switch self {
         case .none: return Theme.ok
         case .minor: return Theme.warning
-        case .major: return Theme.data
+        case .major: return Theme.severe
         case .critical: return Theme.danger
         case .maintenance: return Theme.maintenance
         case .unknown: return .secondary

@@ -32,7 +32,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
                 Image(nsImage: MenuBarGaugeRenderer.render(
-                    percent: 65, fillColor: NSColor(Theme.data), pointSize: 30))
+                    fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 30))
                     .renderingMode(.original)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to UsageMeter").font(.title2.bold())

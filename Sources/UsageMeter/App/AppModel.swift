@@ -130,6 +130,14 @@ final class AppModel: ObservableObject {
             .sink { [weak self] _ in Task { await self?.refresh() } }
             .store(in: &cancellables)
 
+        // While a forced Light/Dark theme is active the status-bar window is
+        // pinned to the SYSTEM appearance — re-pin when the system flips so the
+        // glyph keeps matching the actual menu bar.
+        DistributedNotificationCenter.default()
+            .publisher(for: .init("AppleInterfaceThemeChangedNotification"))
+            .sink { [weak self] _ in Task { @MainActor in self?.pinStatusBarAppearance() } }
+            .store(in: &cancellables)
+
         // Refresh the instant the network comes back (offline→online edge only).
         // The engine's 60s floor keeps this polite regardless of flapping.
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -359,6 +367,30 @@ final class AppModel: ObservableObject {
     /// `preferredColorScheme` could not.
     func applyAppearance() {
         NSApp.appearance = settings.appearance.nsAppearance
+        pinStatusBarAppearance()
+    }
+
+    /// The menu-bar glyph must match the ACTUAL menu bar, which follows the
+    /// system no matter what the in-app theme says — inherited, the NSApp
+    /// override renders the status item near-invisible whenever the forced
+    /// theme opposes the system (e.g. app Light on a dark menu bar). A `nil`
+    /// window appearance would inherit that same override, so the pin is an
+    /// explicit system appearance; the System theme clears it. Re-applied from
+    /// `MenuBarLabel.onAppear` (the window doesn't exist yet at init) and on
+    /// system theme flips.
+    func pinStatusBarAppearance() {
+        let pin = settings.appearance == .system ? nil : Self.systemAppearance
+        for window in NSApp.windows where window.className.contains("NSStatusBarWindow") {
+            window.appearance = pin
+        }
+    }
+
+    /// The system's own light/dark, read from the global domain — the only
+    /// anchor that survives an `NSApp.appearance` override
+    /// (`effectiveAppearance` follows the override).
+    private static var systemAppearance: NSAppearance? {
+        let dark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+        return NSAppearance(named: dark ? .darkAqua : .aqua)
     }
 
     // MARK: - Auto refresh (adaptive, polite)

@@ -1,8 +1,7 @@
 import AppKit
-import UsageMeterKit
 
 /// Renders the menu-bar gauge: a faint full-ring track plus a `fillColor` arc
-/// filled to `percent`, starting at 12 o'clock and sweeping clockwise.
+/// filled to `fraction`, starting at 12 o'clock and sweeping clockwise.
 ///
 /// Unlike the template (alpha-only) image this replaced, the result is a
 /// **colored, non-template** image so the fill keeps its purple instead of being
@@ -16,19 +15,21 @@ import UsageMeterKit
 /// AppKit snapshots the label and `Canvas` draws blank (documented in
 /// docs/STATUS.md). That's why this is pre-rendered to an `NSImage`.
 enum MenuBarGaugeRenderer {
-    /// `percent == nil` (logged out / local-only, no session metric) draws just
-    /// the empty track — the same "neutral, no claim" meaning the old glyph had
-    /// with no live account data. `fillColor` is then unused.
-    static func render(percent: Double?, fillColor: NSColor, pointSize: CGFloat = 16) -> NSImage {
+    /// `fraction` is the 0...1 ring fill — callers compute it via
+    /// `GaugeGeometry` (session % or 5-hour-block elapsed time), which clamps.
+    /// `nil` (no session metric AND no active block) draws just the empty
+    /// track — the same "neutral, no claim" meaning the old glyph had with no
+    /// live account data. `fillColor` is then unused.
+    static func render(fraction: Double?, fillColor: NSColor, pointSize: CGFloat = 16) -> NSImage {
         let image = NSImage(size: NSSize(width: pointSize, height: pointSize), flipped: false) { rect in
-            draw(in: rect, percent: percent, fillColor: fillColor)
+            draw(in: rect, fraction: fraction, fillColor: fillColor)
             return true
         }
         image.isTemplate = false
         return image
     }
 
-    private static func draw(in rect: NSRect, percent: Double?, fillColor: NSColor) {
+    private static func draw(in rect: NSRect, fraction: Double?, fillColor: NSColor) {
         let px = min(rect.width, rect.height)
         let center = CGPoint(x: rect.midX, y: rect.midY)
         let radius = px * 0.36
@@ -45,9 +46,7 @@ enum MenuBarGaugeRenderer {
         NSColor(white: 0.55, alpha: 0.4).setStroke()
         track.stroke()
 
-        guard let percent else { return }
-        let fraction = GaugeGeometry.fillFraction(percent: percent)
-        guard fraction > 0 else { return }
+        guard let fraction, fraction > 0 else { return }
 
         // Filled arc, starting at 12 o'clock (90°), sweeping clockwise as
         // `fraction` grows (decreasing angle in this math-convention,

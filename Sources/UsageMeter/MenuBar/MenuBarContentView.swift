@@ -5,9 +5,10 @@ import UsageMeterKit
 /// The popover shown when the menu-bar item is clicked.
 ///
 /// Hierarchy is built for a 2-second glance: ONE hero (Current Session % with a
-/// big reset countdown), compact rows for the slow-moving weekly limits, then
-/// today's Claude Code numbers. Static/educational copy lives in tooltips and
-/// Settings, not on the glance surface.
+/// big reset countdown — or, with no account metric, the 5-hour block's
+/// countdown over a time-progress bar), compact rows for the slow-moving weekly
+/// limits, then today's Claude Code numbers. Static/educational copy lives in
+/// tooltips and Settings, not on the glance surface.
 struct MenuBarContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -30,14 +31,15 @@ struct MenuBarContentView: View {
             }
             Divider()
             #endif
-            claudeCodeSection
-            // The 5-hour block IS the session window — showing both duplicates
-            // the countdown. Keep it as the session proxy when there's no
-            // account metric (local-only build / logged out).
+            // The 5-hour block IS the session window — when there's no account
+            // session metric (local-only build / logged out) it takes the hero
+            // slot the session % would occupy, so the popover tells the same
+            // story as the menu-bar ring's elapsed-time fill.
             if model.snapshot.account?.session == nil,
                let block = model.snapshot.claudeCode.activeBlock {
-                blockSection(block)
+                blockHero(block)
             }
+            claudeCodeSection
             Divider()
             footer
         }
@@ -295,7 +297,7 @@ struct MenuBarContentView: View {
                 statusIncidentRow
                 #endif
             }
-            metric(title: "Tokens", value: Formatting.tokens(cc.today.totalTokens))
+            metric(title: "Tokens today", value: Formatting.tokens(cc.today.totalTokens))
             if cc.recordCount == 0 {
                 emptyState
             } else {
@@ -358,25 +360,56 @@ struct MenuBarContentView: View {
         }
     }
 
-    private func blockSection(_ block: UsageBlock) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// Local-only hero, symmetric with the full build's session hero: the
+    /// block's reset countdown gets the big numerals over a time-progress bar
+    /// (elapsed fraction, data ink, no threshold ticks — it's time, not quota,
+    /// so escalation colors would lie). Block tokens ride along as a secondary
+    /// stat titled so it can't collide with "Tokens today" below.
+    private func blockHero(_ block: UsageBlock) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                SectionLabel(text: "Current 5-hour block")
+                SectionLabel(text: "Current 5-hour session")
                 Image(systemName: "info.circle")
                     .font(.system(size: 9))
                     .foregroundStyle(.tertiary)
-                    .help("Estimated locally from Claude Code logs — matches Claude's 5-hour billing windows.")
+                    .help("Estimated locally from Claude Code logs — matches Claude's 5-hour usage windows.")
             }
-            HStack {
-                metric(title: "Tokens", value: Formatting.tokens(block.totalTokens))
-                Spacer()
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    if let resets = Formatting.countdown(to: block.end, now: context.date) {
-                        metric(title: "Resets in", value: resets)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(Formatting.countdown(to: block.end, now: context.date) ?? "0m")
+                                .font(.system(size: 30, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .contentTransition(reduceMotion ? .identity : .numericText())
+                            Text("until reset (\(Formatting.clockTime(block.end)))")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(Formatting.tokens(block.totalTokens))
+                                .font(.title3.weight(.semibold)).monospacedDigit()
+                            Text("This block").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
+                    UsageBar(
+                        percent: GaugeGeometry.blockFraction(start: block.start, end: block.end, now: context.date) * 100,
+                        color: Theme.data,
+                        showsThresholdTicks: false)
                 }
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Current 5-hour session")
+        .accessibilityValue(blockAccessibilityValue(block))
+    }
+
+    private func blockAccessibilityValue(_ block: UsageBlock) -> String {
+        var value = "\(Formatting.tokens(block.totalTokens)) tokens this block"
+        if let cd = Formatting.countdown(to: block.end) {
+            value += ", resets in \(cd)"
+        }
+        return value
     }
 
     // MARK: - Footer

@@ -48,6 +48,9 @@ enum Theme {
     static let ok = Color(light: 0x277E42, dark: 0x4ADE80)
     static let warning = Color(light: 0x96690B, dark: 0xFBBF24)
     static let warningSoft = Color(light: 0xF6EDD4, dark: 0x3A2E0F)
+    /// Status-page "major incident" — an orange between `warning` and `danger`
+    /// so incident severity reads as a monotone amber → orange → red ramp.
+    static let severe = Color(light: 0xC2410C, dark: 0xFB923C)
     static let danger = Color(light: 0xB91C1C, dark: 0xF87171)
     /// Status-page "maintenance" state (slate blue, distinct from ok/warning).
     static let maintenance = Color(light: 0x3B6EA8, dark: 0x7FB0E8)
@@ -164,6 +167,9 @@ struct UsageBar: View {
     let percent: Double
     var color: Color
     var height: CGFloat = 9
+    /// The 75/90% ticks mark quota escalation steps — time-progress bars (the
+    /// popover's block hero) hide them; elapsed time has no thresholds.
+    var showsThresholdTicks: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -174,11 +180,13 @@ struct UsageBar: View {
                     .fill(color)
                     .frame(width: max(0, min(1, percent / 100)) * geo.size.width)
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.55), value: percent)
-                ForEach([0.75, 0.90], id: \.self) { threshold in
-                    Rectangle()
-                        .fill(.secondary.opacity(0.35))
-                        .frame(width: 1.5)
-                        .offset(x: threshold * geo.size.width)
+                if showsThresholdTicks {
+                    ForEach([0.75, 0.90], id: \.self) { threshold in
+                        Rectangle()
+                            .fill(.secondary.opacity(0.35))
+                            .frame(width: 1.5)
+                            .offset(x: threshold * geo.size.width)
+                    }
                 }
             }
             .clipShape(Capsule())
