@@ -11,6 +11,7 @@ UsageMeter.app/
 
 # Local tooling / internal build brief (not part of the product)
 .claude/
+.playwright-mcp/
 usage-meter-prompt.md
 
 # Xcode — the project is generated from project.yml via `make xcodeproj`
@@ -26,5 +27,4 @@ UsageMeter-macOS.zip
 build/
 
 # stray release/screenshot artifacts
-UsageMeter-macOS.zip
 pricing_page.png
