@@ -4,6 +4,27 @@ _Last updated: 2026-08-06. Read this first when resuming in a new session._
 
 ## ⭐ Resume point (where we left off)
 
+### v1.3.0 — UX professionalism release (2026-08-06, in flight)
+The six-workstream UX pass (plan:
+`docs/superpowers/plans/2026-08-06-130-ux-professionalism.md`) shipped to main:
+estimated-dollar UI removed (token daily budget; real Source-A spend stays,
+full build only), one-time welcome window + validated real-home `~/.claude`
+grant + just-in-time notification permission, menu-bar ring fills with the
+5-hour block's elapsed time (a launch-blocking infinite label-update loop in
+the first cut was caught by the smoke run and fixed — TimelineView cannot live
+inside the snapshotted MenuBarExtra label), 75/90 thresholds, full copy pass,
+dashboard data-quality fixes, and a per-model "today" line in the popover
+(Fable/Opus/Sonnet split). 227 tests green, both variants build.
+Release state: VERSION/project.yml at 1.3.0/11. **App Store: version 1.3.0
+created (`cd6e7767…`), new listing metadata + two recaptured 2880×1800
+screenshots uploaded, build 11 `VALID` and attached — `PREPARE_FOR_SUBMISSION`,
+awaiting the submit decision.** GitHub/Homebrew: BLOCKED — the "Developer ID
+Application" identity is gone from the login keychain (only Apple's
+intermediate CA remains; ASC API returns 403 "Account Holder only" for cert
+creation). A fresh CSR is at `~/Desktop/UsageMeter-DeveloperID.csr` with its
+private key at `~/.appstoreconnect/developer_id/devid_2026.key` — create the
+cert at developer.apple.com, then `make release-app` + Homebrew bump.
+
 ### Public-repo cleanup (2026-08-06)
 Full public-exposure audit of the repo: **no live secrets anywhere in the working
 tree or the entire git history** (all branches/tags scanned — no keys, cookies,
