@@ -59,7 +59,7 @@ struct TeamCard: View {
             HStack {
                 Text("Member").frame(maxWidth: .infinity, alignment: .leading)
                 Text("Tokens · 90d").frame(width: 110, alignment: .trailing)
-                Text("API value").frame(width: 90, alignment: .trailing)
+                Text("Active days").frame(width: 90, alignment: .trailing)
                 Text("7-day Δ").frame(width: 70, alignment: .trailing)
                 Text("Last active").frame(width: 90, alignment: .trailing)
                 Color.clear.frame(width: 24)
@@ -74,7 +74,7 @@ struct TeamCard: View {
                         .help("Summary generated \(row.generatedAt.formatted(date: .abbreviated, time: .shortened))")
                     Text(Formatting.tokens(row.windowTokens))
                         .monospacedDigit().frame(width: 110, alignment: .trailing)
-                    Text(row.windowCost.map { Formatting.cost($0) } ?? "—")
+                    Text("\(row.activeDays)")
                         .monospacedDigit().frame(width: 90, alignment: .trailing)
                     Text(row.weekOverWeek.map { String(format: "%+.0f%%", $0 * 100) } ?? "—")
                         .monospacedDigit().frame(width: 70, alignment: .trailing)

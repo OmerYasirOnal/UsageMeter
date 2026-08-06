@@ -164,8 +164,8 @@ final class AppModel: ObservableObject {
             hasLoadedOnce = true
             updateCycleObservations(snapshot.account)
             notifier.evaluate(snapshot.account,
-                              todayCost: snapshot.claudeCode.todayEstimatedCost,
-                              dailyBudgetUSD: settings.dailyBudgetUSD,
+                              todayTokens: snapshot.claudeCode.today.totalTokens,
+                              dailyBudgetTokens: settings.dailyBudgetTokens,
                               enabled: settings.notificationsEnabled)
         } while pendingRefresh
         isRefreshing = false

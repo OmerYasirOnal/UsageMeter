@@ -28,7 +28,7 @@ final class UsageNotifier {
     /// Source-B data alone (incl. the local-only App Store build).
     /// Only advances de-dup state when delivery is actually possible (bundled +
     /// authorized), so thresholds aren't silently "used up" before we can notify.
-    func evaluate(_ account: AccountUsage?, todayCost: Double?, dailyBudgetUSD: Double,
+    func evaluate(_ account: AccountUsage?, todayTokens: Int, dailyBudgetTokens: Int,
                   enabled: Bool, now: Date = Date()) {
         guard enabled, isAvailable, authorized else { return }
         var toFire: [UsageAlert] = []
@@ -49,7 +49,7 @@ final class UsageNotifier {
             }
         }
         let budgetResult = DailyBudgetPolicy.evaluate(
-            todayCost: todayCost, budgetUSD: dailyBudgetUSD,
+            todayTokens: todayTokens, budgetTokens: dailyBudgetTokens,
             dayKey: Self.dayKey(for: now), prior: states[DailyBudgetPolicy.metricName])
         states[DailyBudgetPolicy.metricName] = budgetResult.state
         toFire.append(contentsOf: budgetResult.alerts)

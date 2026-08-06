@@ -106,7 +106,9 @@ struct DashboardView: View {
             if let s = account.session { accountCard("Current Session", key: "Session", s) }
             if let w = account.weekly { accountCard("Weekly Limit", key: "Weekly", w) }
             if let o = account.weeklyOpus { accountCard("Weekly Opus", key: "Weekly Opus", o) }
-            if let spend = account.spend { spendCard(spend) }
+            // Real claude.ai spend only when there is any — a subscription user
+            // with $0 pay-as-you-go shouldn't see a big zero-dollar hero card.
+            if let spend = account.spend, spend.usedAmount > 0 { spendCard(spend) }
         }
     }
 
@@ -302,9 +304,6 @@ struct DashboardView: View {
             Text(point.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
                 .font(.caption2).foregroundStyle(.secondary)
             Text(Formatting.tokens(point.tokens)).font(.callout.weight(.semibold)).monospacedDigit()
-            if model.settings.showApiValue, let cost = point.cost {
-                Text("≈ \(Formatting.cost(cost))").font(.caption2).foregroundStyle(.secondary)
-            }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
@@ -343,11 +342,7 @@ struct DashboardView: View {
             insightCard("chart.bar.fill", Formatting.tokens(insights.averageDailyTokens), "Avg / active day", .secondary)
             insightCard("flame.fill", insights.peak.map { Formatting.tokens($0.tokens) } ?? "—", peakLabel(insights), .secondary)
             insightCard("calendar", "\(insights.activeDays)", "Active days", .secondary)
-            if model.settings.showApiValue {
-                insightCard("dollarsign.circle.fill", Formatting.cost(insights.totalCost), "API value (range)", .secondary)
-            } else {
-                insightCard("number", Formatting.tokens(insights.totalTokens), "Total tokens (range)", .secondary)
-            }
+            insightCard("number", Formatting.tokens(insights.totalTokens), "Total tokens (range)", .secondary)
         }
     }
 
@@ -356,12 +351,9 @@ struct DashboardView: View {
         return "Peak · \(peak.date.formatted(.dateTime.month(.abbreviated).day()))"
     }
 
-    /// Caption for the day-end forecast card ("On pace today · ≈ $560").
+    /// Caption for the day-end forecast card ("On pace today · 1.2M–1.8M").
     private func forecastLabel(_ forecast: DayEndForecast) -> String {
-        if model.settings.showApiValue, let cost = forecast.projectedCost {
-            return "On pace today · ≈ \(Formatting.cost(cost))"
-        }
-        return "On pace today · \(Formatting.tokens(forecast.lowTokens))–\(Formatting.tokens(forecast.highTokens))"
+        "On pace today · \(Formatting.tokens(forecast.lowTokens))–\(Formatting.tokens(forecast.highTokens))"
     }
 
     private func insightCard(_ icon: String, _ value: String, _ label: String, _ tint: Color) -> some View {
@@ -485,9 +477,7 @@ struct DashboardView: View {
                 stat("Responses", "\(cc.recordCount)")
                 stat("Sessions", "\(cc.sessionCount)")
                 stat("All-time tokens", Formatting.tokens(cc.total.totalTokens))
-                if model.settings.showApiValue {
-                    stat("All-time API value", Formatting.cost(cc.totalEstimatedCost))
-                }
+                stat("Tokens / session", Formatting.tokens(cc.total.totalTokens / max(1, cc.sessionCount)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -527,9 +517,7 @@ struct DashboardView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 46, alignment: .trailing).monospacedDigit()
                         Text(Formatting.tokens(m.usage.totalTokens)).monospacedDigit()
-                            .frame(width: 64, alignment: .trailing)
-                        Text(Formatting.cost(m.estimatedCost)).foregroundStyle(.secondary)
-                            .frame(width: 84, alignment: .trailing).monospacedDigit()
+                            .frame(width: 80, alignment: .trailing)
                     }
                     .font(.callout)
                     UsageBar(percent: Double(m.usage.totalTokens) / Double(maxTokens) * 100,
@@ -550,7 +538,7 @@ struct DashboardView: View {
             HStack(spacing: 6) {
                 Text("By project").font(.title3.bold())
                 // Honest label: this table is NOT range-scoped (per-project
-                // per-day buckets aren't kept — costs need the model split).
+                // per-day buckets aren't kept).
                 Text("· all time").font(.caption).foregroundStyle(.secondary)
             }
             HStack {
@@ -558,7 +546,6 @@ struct DashboardView: View {
                 Text("Sessions").frame(width: 70, alignment: .trailing)
                 Text("%").frame(width: 46, alignment: .trailing)
                 Text("Tokens").frame(width: 80, alignment: .trailing)
-                Text("Cost").frame(width: 80, alignment: .trailing)
             }
             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(projects) { p in
@@ -571,8 +558,6 @@ struct DashboardView: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 46, alignment: .trailing)
                     Text(Formatting.tokens(p.usage.totalTokens)).frame(width: 80, alignment: .trailing)
-                    Text(Formatting.cost(p.estimatedCost)).foregroundStyle(.secondary)
-                        .frame(width: 80, alignment: .trailing)
                 }
                 .font(.callout).monospacedDigit()
             }
@@ -607,7 +592,7 @@ struct DashboardView: View {
             }
             HStack(spacing: 28) {
                 shareStat("All-time tokens", Formatting.tokens(cc.total.totalTokens))
-                if model.settings.showApiValue { shareStat("API value", Formatting.cost(cc.totalEstimatedCost)) }
+                shareStat("Active days", "\(cc.byDay.filter { $0.usage.totalTokens > 0 }.count)")
                 shareStat("Sessions", "\(cc.sessionCount)")
             }
             Text("Tracked locally & privately with UsageMeter")

@@ -5,7 +5,7 @@ import UsageMeterKit
 /// The menu-bar item: a gauge glyph whose ring fills to the live account
 /// session % in the gauge-brand purple (escalating to amber/red as the limit
 /// nears); when logged out it's just the empty track, with today's Claude Code
-/// cost shown optionally. The "%" text's tint falls back to the service-status
+/// tokens shown optionally. The "%" text's tint falls back to the service-status
 /// color.
 ///
 /// Note: AppKit snapshots the menu-bar label to a static image, so a live
@@ -29,11 +29,10 @@ struct MenuBarLabel: View {
                 .renderingMode(.original)
             if model.settings.showPercentInMenuBar, let session = model.snapshot.account?.session {
                 Text("\(session.displayPercent)%").monospacedDigit()
-            } else if model.settings.showCostInMenuBar,
-                      let today = model.snapshot.claudeCode.todayEstimatedCost {
+            } else if model.settings.showTokensInMenuBar {
                 // Compact + monospaced so the status item doesn't change width
                 // every refresh and nudge neighboring icons.
-                Text(Formatting.menuBarCost(today)).monospacedDigit()
+                Text(Formatting.tokens(model.snapshot.claudeCode.today.totalTokens)).monospacedDigit()
             }
         }
         .foregroundStyle(tint)

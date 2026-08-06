@@ -51,20 +51,7 @@ private struct GeneralSettingsTab: View {
                 #if !APPSTORE
                 Toggle("Show account session % in the menu bar", isOn: $model.settings.showPercentInMenuBar)
                 #endif
-                Toggle("Show today's API value in the menu bar", isOn: $model.settings.showCostInMenuBar)
-            }
-
-            Section("Claude Code estimate") {
-                Toggle("Show Claude Code \u{201C}API value\u{201D} estimate", isOn: $model.settings.showApiValue)
-                #if APPSTORE
-                Text("\u{201C}API value\u{201D} is what your local Claude Code tokens would cost on the pay-as-you-go API — i.e. the value you get from your subscription, not money you spent.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #else
-                Text("\u{201C}API value\u{201D} is what your local Claude Code tokens would cost on the pay-as-you-go API — i.e. the value you get from your subscription, not money you spent. Your real pay-as-you-go spend is read from claude.ai and shown under Account.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
+                Toggle("Show today's tokens in the menu bar", isOn: $model.settings.showTokensInMenuBar)
             }
 
             Section {
@@ -187,38 +174,81 @@ private struct DataSettingsTab: View {
 
 private struct NotificationSettingsTab: View {
     @EnvironmentObject private var model: AppModel
+    /// Keeps the Picker on "Custom" after the user chooses it — before a number
+    /// is typed, the stored budget alone can't distinguish Custom from a preset.
+    @State private var customBudget = false
+
+    /// Preset daily token budgets; anything else is entered via "Custom".
+    private static let budgetPresets = [10_000_000, 25_000_000, 50_000_000, 100_000_000]
+    /// Picker tag for the "Custom" choice (real budgets are never negative).
+    private static let customTag = -1
 
     var body: some View {
         Form {
             Section("Alerts") {
                 Toggle("Alert me near my limits", isOn: $model.settings.notificationsEnabled)
                 #if APPSTORE
-                Text("Notifies you when today's Claude Code API value crosses your daily budget. (Requires notification permission.)")
+                Text("Notifies you when today's Claude Code tokens cross your daily budget. (Requires notification permission.)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 #else
-                Text("Notifies you at 50%, 75% and 90% of your session/weekly limit, when your current pace is on track to hit a limit before it resets, and when today's API value crosses your daily budget. (Account alerts require logging in; all alerts require notification permission.)")
+                Text("Notifies you at 50%, 75%, and 90% of your session and weekly limits, when your current pace would hit a limit before it resets, and when today's Claude Code tokens cross your daily budget. (Account alerts require signing in; all alerts require notification permission.)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 #endif
             }
 
             Section("Daily budget") {
-                HStack {
-                    Text("Daily API-value budget")
-                    Spacer()
-                    TextField("$0", value: $model.settings.dailyBudgetUSD,
-                              format: .currency(code: "USD").precision(.fractionLength(0...2)))
-                        .frame(width: 90)
-                        .multilineTextAlignment(.trailing)
-                        .disabled(!model.settings.notificationsEnabled)
+                Picker("Daily token budget", selection: budgetSelection) {
+                    Text("Off").tag(0)
+                    ForEach(Self.budgetPresets, id: \.self) { preset in
+                        Text(Formatting.axisTokens(preset)).tag(preset)
+                    }
+                    Text("Custom").tag(Self.customTag)
                 }
-                Text("Alerts once per day when today's estimated API value crosses this amount. Set to $0 to turn it off.")
+                .disabled(!model.settings.notificationsEnabled)
+                if budgetSelection.wrappedValue == Self.customTag {
+                    HStack {
+                        Text("Custom budget")
+                        Spacer()
+                        TextField("0", value: customMillions,
+                                  format: .number.precision(.fractionLength(0...1)))
+                            .frame(width: 90)
+                            .multilineTextAlignment(.trailing)
+                            .disabled(!model.settings.notificationsEnabled)
+                        Text("M tokens").foregroundStyle(.secondary)
+                    }
+                }
+                Text("Alerts once per day when today's Claude Code tokens cross this amount.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Picker selection: 0 = Off, a preset's token count, or `customTag`.
+    private var budgetSelection: Binding<Int> {
+        Binding(
+            get: {
+                if customBudget { return Self.customTag }
+                let budget = model.settings.dailyBudgetTokens
+                if budget == 0 || Self.budgetPresets.contains(budget) { return budget }
+                return Self.customTag
+            },
+            set: { selection in
+                customBudget = (selection == Self.customTag)
+                if selection >= 0 { model.settings.dailyBudgetTokens = selection }
+            }
+        )
+    }
+
+    /// Custom budget in millions of tokens — friendlier to type than 50000000.
+    private var customMillions: Binding<Double> {
+        Binding(
+            get: { Double(model.settings.dailyBudgetTokens) / 1_000_000 },
+            set: { model.settings.dailyBudgetTokens = max(0, Int(($0 * 1_000_000).rounded())) }
+        )
     }
 }
 

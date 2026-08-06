@@ -74,6 +74,7 @@ struct TeamSummaryTests {
         #expect(row.windowTokens == 2_100)
         #expect(row.weekOverWeek != nil)
         #expect(abs(row.weekOverWeek! - 1.0) < 0.0001)     // doubled
+        #expect(row.activeDays == 14)                      // every listed day has tokens
         #expect(row.lastActiveDay == "2026-07-01")
     }
 }

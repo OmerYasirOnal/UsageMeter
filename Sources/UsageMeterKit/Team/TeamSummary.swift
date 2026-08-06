@@ -112,6 +112,8 @@ public struct TeamMemberRow: Equatable, Sendable, Identifiable {
     public let member: String
     public let windowTokens: Int
     public let windowCost: Double?
+    /// Days in the window with any usage — derived from `byDay`, no schema change.
+    public let activeDays: Int
     /// Last-7-complete-days vs the 7 before (same semantics as the dashboard card).
     public let weekOverWeek: Double?
     public let lastActiveDay: String?
@@ -135,6 +137,7 @@ public struct TeamMemberRow: Equatable, Sendable, Identifiable {
             member: summary.member,
             windowTokens: summary.byDay.reduce(0) { $0 + $1.tokens },
             windowCost: costs.isEmpty ? nil : costs.reduce(0, +),
+            activeDays: summary.byDay.filter { $0.tokens > 0 }.count,
             weekOverWeek: DashboardMetrics.weekOverWeekChange(points, now: now, calendar: calendar),
             lastActiveDay: summary.byDay.last(where: { $0.tokens > 0 })?.day,
             generatedAt: summary.generatedAt)

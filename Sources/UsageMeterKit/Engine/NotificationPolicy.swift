@@ -4,7 +4,7 @@ import Foundation
 public enum UsageAlertKind: Equatable, Sendable {
     case threshold(Int)   // crossed 50 / 75 / 90 %
     case burnRate         // projected to hit the limit before reset
-    case budget           // today's local API value crossed the user's daily budget
+    case budget           // today's local token usage crossed the user's daily budget
 }
 
 /// A single alert the app should surface as a notification.
@@ -122,8 +122,8 @@ public enum DailyBudgetPolicy {
     public static let metricName = "Daily budget"
 
     public static func evaluate(
-        todayCost: Double?,
-        budgetUSD: Double?,
+        todayTokens: Int,
+        budgetTokens: Int,
         dayKey: String,
         prior: MetricAlertState?
     ) -> (alerts: [UsageAlert], state: MetricAlertState) {
@@ -131,16 +131,30 @@ public enum DailyBudgetPolicy {
         if state.cycleKey != dayKey {
             state = MetricAlertState(cycleKey: dayKey)   // new day → re-arm
         }
-        guard let budgetUSD, budgetUSD > 0,
-              let todayCost, todayCost >= budgetUSD,
-              !state.firedBurnRate else {
+        guard budgetTokens > 0, todayTokens >= budgetTokens, !state.firedBurnRate else {
             return ([], state)
         }
         state.firedBurnRate = true
         let alert = UsageAlert(
             metric: metricName, kind: .budget,
             title: "Daily budget reached",
-            body: String(format: "Today's Claude Code API value (≈ $%.2f) crossed your $%.2f daily budget.", todayCost, budgetUSD))
+            body: "Today's Claude Code usage (≈ \(compactTokens(todayTokens)) tokens) crossed your \(compactTokens(budgetTokens))-token daily budget.")
         return ([alert], state)
+    }
+
+    /// Compact token count for the notification body ("12.4M", "34K", "900") —
+    /// trailing-zero-trimmed so a 10M budget reads "10M", not "10.0M".
+    public static func compactTokens(_ count: Int) -> String {
+        func trim(_ v: Double, _ suffix: String) -> String {
+            v == v.rounded()
+                ? String(format: "%.0f%@", v, suffix)
+                : String(format: "%.1f%@", v, suffix)
+        }
+        let n = Double(count)
+        switch count {
+        case 1_000_000...: return trim(n / 1_000_000, "M")
+        case 1_000...: return trim(n / 1_000, "K")
+        default: return "\(count)"
+        }
     }
 }

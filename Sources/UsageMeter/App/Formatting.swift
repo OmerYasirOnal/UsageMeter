@@ -16,27 +16,6 @@ enum Formatting {
         }
     }
 
-    /// The Claude Code "API value" estimate (always USD — API rates are USD),
-    /// or "n/a" when unpriced. Formatted with en_US separators on purpose: a
-    /// USD estimate rendered as "$5.921,79" on comma-decimal locales misreads
-    /// as $5.92. Real account-currency spend (`money`) stays locale-aware.
-    static func cost(_ value: Double?) -> String {
-        guard let value else { return "n/a" }
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.currencyCode = "USD"
-        f.locale = Locale(identifier: "en_US")
-        if value > 0 && value < 0.01 { return "<$0.01" }
-        return f.string(from: value as NSNumber) ?? String(format: "$%.2f", value)
-    }
-
-    /// Ultra-compact cost for the menu bar ("$112", "$1.3K") — fixed shape so
-    /// the status item width stays stable between refreshes.
-    static func menuBarCost(_ value: Double) -> String {
-        if value >= 1000 { return String(format: "$%.1fK", value / 1000) }
-        return "$\(Int(value.rounded()))"
-    }
-
     /// Chart-axis token count without decimal noise: "400M", "1.5M", "34K".
     static func axisTokens(_ count: Int) -> String {
         func trim(_ v: Double, _ suffix: String) -> String {
