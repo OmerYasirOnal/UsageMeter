@@ -50,7 +50,9 @@ brew install --cask omeryasironal/tap/usagemeter
 
 > The download is **signed with a Developer ID and notarized by Apple** (hardened
 > runtime, stapled ticket), so it opens with a normal double-click — no Gatekeeper
-> warning and no `xattr` workaround. An App Store release is also in the works.
+> warning and no `xattr` workaround. Also on the
+> [Mac App Store](https://apps.apple.com/app/id6786227263) (local-only build:
+> Claude Code stats + service status, no claude.ai login).
 
 Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 [Build, run & install](#build-run--install).
@@ -115,7 +117,7 @@ No third-party dependencies.
 ## Build, run & install
 
 ```bash
-make test      # 180+ headless tests — no network or real data needed
+make test      # 217 headless tests — no network or real data needed
 make run       # build UsageMeter.app and launch it
 make app       # just build ./UsageMeter.app
 make install   # build and copy to /Applications

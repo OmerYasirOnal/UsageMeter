@@ -4,11 +4,10 @@ A native macOS **menu-bar app** that tracks Claude usage. Swift 6 + SwiftUI,
 menu-bar-only (`LSUIElement`), built with SwiftPM (+ an XcodeGen target for the App Store).
 
 > 📍 **Resuming?** Read [`docs/STATUS.md`](docs/STATUS.md) first — it has the current
-> state, the next-step TODO, and recommendations. **TL;DR:** M1+M2+M3 done,
-> open-sourced + released (github.com/OmerYasirOnal/UsageMeter, v0.1.0), App-Store-prepped
-> but **not submitted**. App icon **done** (code-generated `gaugefill`; `make icon`).
-> Next: README screenshots (capture demo via `make demo`), then notarize the download /
-> App Store. 144 tests pass.
+> state, the next-step TODO, and recommendations. **TL;DR:** v1.2.1 shipped across all
+> three channels — GitHub Releases (notarized, full A+B+C), Homebrew cask, and the Mac
+> App Store (local-only: `APPSTORE` flag compiles out Source A). 217 tests pass. Open
+> work lives in `docs/ROADMAP.md`; don't trust this block over STATUS.md.
 
 ## Architecture: three decoupled sources
 
@@ -75,13 +74,13 @@ authenticated access is a **Terms-of-Service grey area**. Mitigations baked in:
   - `Engine/` — `DataEngine` (actor; injects all three source seams) + config/snapshot types.
   - `Resources/pricing.json` — editable rate table (ESTIMATES; verify officially).
 - `Sources/UsageMeter/` — thin SwiftUI shell (`@MainActor AppModel` bridges to the actor).
-- `Tests/UsageMeterKitTests/` — 144 fixture/mock-based unit tests (dedup, cost, block
+- `Tests/UsageMeterKitTests/` — 217 fixture/mock-based unit tests (dedup, cost, block
   math, status decoding, incremental scan, store round-trips, DataEngine end-to-end
   orchestration) — no live network or real user data required.
 
 ## Build / run
 
-- `make test` → `swift test` (144 tests, headless, no network/real-data needed).
+- `make test` → `swift test` (217 tests, headless, no network/real-data needed).
 - `make app`  → assembles `UsageMeter.app` (release) with a proper `Info.plist` + icon.
 - `make icon` → regenerates the app icon **from code** (pure CoreGraphics, headless)
   → `Resources/AppIcon.icns` + `Resources/Assets.xcassets/AppIcon.appiconset/`. Edit

@@ -1,8 +1,21 @@
 # Project Status & Handoff — UsageMeter
 
-_Last updated: 2026-07-10. Read this first when resuming in a new session._
+_Last updated: 2026-08-06. Read this first when resuming in a new session._
 
 ## ⭐ Resume point (where we left off)
+
+### Public-repo cleanup (2026-08-06)
+Full public-exposure audit of the repo: **no live secrets anywhere in the working
+tree or the entire git history** (all branches/tags scanned — no keys, cookies,
+passwords ever committed; no credential rotation needed). Cleanup shipped:
+removed the 47 accidentally committed `.playwright-mcp/` App Store Connect
+automation artifacts (+ gitignored the dir), moved the ASC API key/issuer IDs out
+of `Scripts/release/` into env vars, disclosed the GitHub update-check endpoint
+in PRIVACY.md/privacy.html, deleted 11 dead remote branches, refreshed stale
+docs (this file, CLAUDE.md, README test count). **Unreleased work:** 13 commits
+after the v1.2.1 tag (project×model dashboard analytics, 2026-07-11) are on main
+but in no release yet — ship with the next version. Open decision:
+`docs/TOS_REVIEW.md` remains publicly served via GitHub Pages.
 
 ### v1.2.1 — menu-bar gauge purple fill (2026-07-10, all shipped)
 Follow-up to the 2026-07-09 purple-identity work: the gauge ring was rendered as
@@ -13,8 +26,8 @@ Released same day across all three channels: GitHub (notarized,
 https://github.com/OmerYasirOnal/UsageMeter/releases/tag/v1.2.1), Homebrew cask
 (`OmerYasirOnal/homebrew-tap`, sha256 `69499025…`), and Mac App Store (build 10,
 appStoreVersion 1.2.1 created, build attached, What's New written, review
-submission `c28ba681…` submitted → **`WAITING_FOR_REVIEW`**). VERSION/project.yml
-at 1.2.1/10.
+submission `c28ba681…` submitted → approved; **1.2.1 is live on the App Store**,
+released 2026-07-10). VERSION/project.yml at 1.2.1/10.
 
 ### Purple identity + dynamic menu-bar gauge + Weekly Fable (2026-07-09, all shipped)
 Branch `worktree-purple-identity-menubar-gauge`, plan
@@ -69,8 +82,8 @@ Four independent slices, all merged task-by-task with individual code review:
   pushed, Homebrew cask (`OmerYasirOnal/homebrew-tap`) bumped to 1.2.0
   (sha256 `09fea3b4…`), VERSION/project.yml at 1.2.0/9.
 - **Mac App Store 1.2.0 submitted (2026-07-09) — since approved, `READY_FOR_SALE`.** Headless
-  flow via `Scripts/release/` (asc.py/build script/upload_shot.py, ASC API key
-  `93HFBMV3MA`): local-only archive built + verified (no WebKit, no ToS
+  flow via `Scripts/release/` (asc.py/build script/upload_shot.py, local ASC API
+  key): local-only archive built + verified (no WebKit, no ToS
   strings) → uploaded (build 9, `VALID`) → new `appStoreVersion` 1.2.0 created
   → build attached → "What's New" written → **both App Store screenshots
   recaptured against the real sandboxed local-only build with real Claude Code
@@ -142,7 +155,7 @@ a replacement for it. Note: the **App Store variant excludes Source A**
   build with `USAGEMETER_DEMO=1`, composed to 2880×1800 via `caption.swift`).
   Auto-release after approval. Build/submit flow was fully headless
   (`build_v1.sh` + `asc.py`/`submit.py`/`upload_shot.py` in the session scratchpad;
-  ASC key `93HFBMV3MA` at `~/.appstoreconnect/`).
+  local ASC key at `~/.appstoreconnect/`).
 - **GitHub:** notarized full-variant release **v1.0.0** is live
   (https://github.com/OmerYasirOnal/UsageMeter/releases/tag/v1.0.0), tag pushed,
   **Homebrew cask** bumped to 1.0.0 (sha256 updated). /Applications updated too.
@@ -165,17 +178,18 @@ a replacement for it. Note: the **App Store variant excludes Source A**
   "not affiliated with Anthropic" disclaimer, keywords (dropped `anthropic`), App
   Review Notes, App Privacy = **Data Not Collected**, Age **4+**, Price **Free**,
   Content Rights = No, Copyright, PrivacyInfo reason `0A2A.1`→`3B52.1`. Automated via
-  the ASC REST API (`scratchpad/asc.py`, key `93HFBMV3MA`) + Playwright for the
+  the ASC REST API (`scratchpad/asc.py`, local ASC key) + Playwright for the
   web-only forms (age rating, price, privacy).
 
 ## Links
 
 - **Repo:** https://github.com/OmerYasirOnal/UsageMeter (public, MIT)
-- **Release v0.2.0 (Latest):** downloadable `UsageMeter-macOS.zip` (ad-hoc signed → first launch
-  needs right-click ▸ Open, or `xattr -dr com.apple.quarantine`).
+- **Release v1.2.1 (Latest):** Developer-ID-signed, notarized + stapled
+  `UsageMeter-macOS.zip` — opens with a normal double-click, no quarantine
+  workaround. Also `brew install --cask omeryasironal/tap/usagemeter`, and the Mac
+  App Store (local-only build, app id 6786227263).
 - **Privacy policy:** `PRIVACY.md` + GitHub Pages
-  https://omeryasironal.github.io/UsageMeter/privacy.html (verify it's live — it was
-  "building" when last checked).
+  https://omeryasironal.github.io/UsageMeter/privacy.html (live).
 
 ## What's done
 
@@ -332,12 +346,12 @@ a replacement for it. Note: the **App Store variant excludes Source A**
   `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon`). Both build paths verified to embed
   the icon (`make app` → `CFBundleIconFile`; `xcodebuild` → `Assets.car` +
   `CFBundleIconName`).
-- **144 tests pass** (`make test`). App installed at `/Applications/UsageMeter.app`.
+- **217 tests pass** (`make test`). App installed at `/Applications/UsageMeter.app`.
 
 ## Build / run cheatsheet
 
 ```bash
-make test       # 144 headless tests
+make test       # 217 headless tests
 make run        # build + launch UsageMeter.app
 make install    # build + copy to /Applications
 make demo       # launch with synthetic data (for screenshots)
@@ -393,8 +407,8 @@ make xcodeproj  # generate the Xcode app target (needs XcodeGen)
    compiles out Source A (verified: WebKit not linked); `PrivacyInfo.xcprivacy`
    bundled; listing copy in `docs/APP_STORE_LISTING.md`. GitHub build stays full A+B+C.
 6. ~~**App Store Connect** — app record, category, price, privacy label, screenshots,
-   Archive → upload → Submit~~ — ✅ **done: SUBMITTED 2026-07-01 (build 3, local-only),
-   `WAITING_FOR_REVIEW`.** Remaining: await review result; if approved it auto-releases.
+   Archive → upload → Submit~~ — ✅ **done: approved; 1.0.0 → 1.2.1 have all shipped
+   through review, 1.2.1 live since 2026-07-10.**
 7. **Optional polish** — GRDB/SQLite migration (large history), accessibility pass,
    Turkish localization, broader real-world testing, in-app "what's new".
 
