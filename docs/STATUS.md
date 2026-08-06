@@ -15,16 +15,21 @@ the first cut was caught by the smoke run and fixed — TimelineView cannot live
 inside the snapshotted MenuBarExtra label), 75/90 thresholds, full copy pass,
 dashboard data-quality fixes, and a per-model "today" line in the popover
 (Fable/Opus/Sonnet split). 227 tests green, both variants build.
-Release state: VERSION/project.yml at 1.3.0/11. **App Store: version 1.3.0
-created (`cd6e7767…`), new listing metadata + two recaptured 2880×1800
-screenshots uploaded, build 11 `VALID` and attached, review submission
-`617efaf7…` submitted 2026-08-06 → **`WAITING_FOR_REVIEW`**, auto-release on
-approval.** GitHub/Homebrew: BLOCKED — the "Developer ID
-Application" identity is gone from the login keychain (only Apple's
-intermediate CA remains; ASC API returns 403 "Account Holder only" for cert
-creation). A fresh CSR is at `~/Desktop/UsageMeter-DeveloperID.csr` with its
-private key at `~/.appstoreconnect/developer_id/devid_2026.key` — create the
-cert at developer.apple.com, then `make release-app` + Homebrew bump.
+Release state: VERSION/project.yml at 1.3.0/11. **Shipped to all three channels
+2026-08-06:** GitHub Release v1.3.0 (notarized + stapled, submission
+`7a0028da…`, `spctl` reports "Notarized Developer ID"; sha256 `0d4050b6…`),
+Homebrew cask bumped to 1.3.0 (verified with `brew fetch --cask`), and the Mac
+App Store — version 1.3.0 (`cd6e7767…`) with new listing metadata + two
+recaptured 2880×1800 screenshots, build 11 attached, review submission
+`617efaf7…` → **`WAITING_FOR_REVIEW`**, auto-release on approval.
+
+**Developer ID certificate was re-issued 2026-08-06** (the old identity was
+missing from the login keychain; the ASC API refuses cert creation with
+"Account Holder only", so it was done in the portal UI). The new cert
+(`Developer ID Application: Ömer Yasir Önal`, G2 Sub-CA, expires 2031-08-07)
+was issued against the *existing* `~/.appstoreconnect/developer_id/devid_application.csr`,
+so the signing key never left the machine; it is imported into the login
+keychain and `make release-app` works headlessly again.
 
 ### Public-repo cleanup (2026-08-06)
 Full public-exposure audit of the repo: **no live secrets anywhere in the working
