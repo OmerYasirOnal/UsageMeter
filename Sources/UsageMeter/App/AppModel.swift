@@ -12,6 +12,17 @@ final class AppModel: ObservableObject {
     @Published private(set) var snapshot: EngineSnapshot = .empty
     @Published private(set) var isRefreshing = false
     @Published private(set) var hasLoadedOnce = false
+    /// True once the first REAL refresh (full log scan) has landed — the empty
+    /// states key off this, not `hasLoadedOnce`, which flips right after the
+    /// instant (possibly empty) cached paint and made "Scanning session logs…"
+    /// unreachable during the first big parse.
+    @Published private(set) var hasCompletedFirstRefresh = false
+    /// The user dismissed the grant panel without granting — the popover appends
+    /// a one-line reassurance instead of ending the permission moment in silence.
+    @Published private(set) var lastGrantDeclinedAt: Date?
+    /// Launch-at-login registration threw — shown inline in Settings › General
+    /// instead of just snapping the toggle back.
+    @Published private(set) var launchAtLoginIssue: String?
     /// A newer GitHub release than the running build (direct-download only).
     @Published private(set) var availableUpdate: UpdateChecker.Release?
     @Published var settings: AppSettings {
@@ -96,9 +107,11 @@ final class AppModel: ObservableObject {
         // subsequent changes flow through applySettings.
         applyAppearance()
 
-        if initial.notificationsEnabled {
-            notifier.requestAuthorizationIfNeeded()
-        }
+        // Notification permission is deliberately NOT requested here: a
+        // context-free system dialog was the only thing a new user saw on first
+        // launch. The ask now happens just-in-time — on the Settings toggle flip
+        // (applySettings) or when the first alert is actually due
+        // (UsageNotifier.evaluate).
 
         #if !APPSTORE
         // Refresh when the login capture discovers an endpoint or captures usage.
@@ -140,7 +153,10 @@ final class AppModel: ObservableObject {
     /// permanently stale after demo → off).
     func bootstrap() async {
         startAutoRefresh()
-        if DemoData.isEnabled { snapshot = DemoData.snapshot(); hasLoadedOnce = true; return }
+        if DemoData.isEnabled {
+            snapshot = DemoData.snapshot(); hasLoadedOnce = true; hasCompletedFirstRefresh = true
+            return
+        }
         snapshot = await engine.cachedSnapshot()
         hasLoadedOnce = true
         await refresh()
@@ -149,7 +165,7 @@ final class AppModel: ObservableObject {
     /// On-demand full refresh (also called when the popover opens / after login).
     func refresh() async {
         if DemoData.isEnabled {
-            snapshot = DemoData.snapshot(); hasLoadedOnce = true
+            snapshot = DemoData.snapshot(); hasLoadedOnce = true; hasCompletedFirstRefresh = true
             updateCycleObservations(snapshot.account)
             return
         }
@@ -162,6 +178,7 @@ final class AppModel: ObservableObject {
             pendingRefresh = false
             snapshot = await engine.refreshAll()
             hasLoadedOnce = true
+            hasCompletedFirstRefresh = true
             updateCycleObservations(snapshot.account)
             notifier.evaluate(snapshot.account,
                               todayTokens: snapshot.claudeCode.today.totalTokens,
@@ -237,10 +254,31 @@ final class AppModel: ObservableObject {
     }
 
     /// Prompt for sandbox access to `~/.claude`, then reconfigure + refresh.
+    /// Cancel and failure diverge: a cancel gets a quiet reassurance line in the
+    /// popover; a failed bookmark gets an alert (it used to look identical).
     func grantClaudeFolderAccess() async {
-        guard ClaudeFolderAccess.requestAccess() else { return }
+        switch ClaudeFolderAccess.requestAccess() {
+        case .granted:
+            lastGrantDeclinedAt = nil
+            await engine.updateConfiguration(Self.mergedConfig(for: settings))
+            await refresh()
+        case .cancelled:
+            lastGrantDeclinedAt = Date()
+        case .failed(let reason):
+            let alert = NSAlert()
+            alert.messageText = "Couldn't save folder access"
+            alert.informativeText = reason
+            alert.alertStyle = .warning
+            alert.runModal()
+        }
+    }
+
+    /// Settings › Data "Change…" — drop the current grant, then re-prompt. Even
+    /// a cancelled re-pick leaves a recoverable state: the grant CTA returns.
+    func changeClaudeFolderAccess() async {
+        ClaudeFolderAccess.revoke()
         await engine.updateConfiguration(Self.mergedConfig(for: settings))
-        await refresh()
+        await grantClaudeFolderAccess()
     }
 
     /// Engine roots = the security-scoped grant (if any) + the user's configured /
@@ -298,9 +336,14 @@ final class AppModel: ObservableObject {
             startAutoRefresh()
         }
         if settings.launchAtLogin != previous.launchAtLogin {
-            let ok = LaunchAtLogin.setEnabled(settings.launchAtLogin)
-            if !ok && settings.launchAtLogin {
-                settings.launchAtLogin = false
+            do {
+                try LaunchAtLogin.setEnabled(settings.launchAtLogin)
+                launchAtLoginIssue = nil
+            } catch {
+                if settings.launchAtLogin {
+                    settings.launchAtLogin = false   // recurses once; the issue is set after
+                }
+                launchAtLoginIssue = error.localizedDescription
             }
         }
         if settings.notificationsEnabled && !previous.notificationsEnabled {

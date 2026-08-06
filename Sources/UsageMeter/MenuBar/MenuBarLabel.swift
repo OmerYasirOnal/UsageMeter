@@ -48,6 +48,14 @@ struct MenuBarLabel: View {
                 didAutoOpen = true
                 openWindow(id: AppWindowID.dashboard)
             }
+            // One-time welcome: a menu-bar-only app is invisible on first launch —
+            // open the pointer window once, then never again. Last so the dev
+            // hooks above take precedence.
+            if !didAutoOpen, WelcomeGate.shouldShow {
+                didAutoOpen = true
+                WelcomeGate.markShown()
+                openWindow(id: AppWindowID.welcome)
+            }
         }
     }
 

@@ -61,6 +61,18 @@ private struct GeneralSettingsTab: View {
                     Text("Launch at login requires the bundled app (build with `make app`).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else if LaunchAtLogin.requiresApproval {
+                    // Registration is parked until the user approves it in System
+                    // Settings — without this row the toggle silently reverts.
+                    HStack(spacing: 8) {
+                        Text("Approve UsageMeter in System Settings › General › Login Items.")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                        Button("Open Login Items") { LaunchAtLogin.openSystemSettingsLoginItems() }
+                            .controlSize(.small)
+                    }
+                } else if let issue = model.launchAtLoginIssue {
+                    Text("Launch at login couldn't be changed: \(issue)")
+                        .font(.caption).foregroundStyle(Theme.warning)
                 }
                 Toggle("Show sample data (preview)", isOn: $model.settings.showSampleData)
                 Text("Displays synthetic example usage so you can preview UsageMeter before you have Claude Code history.")
@@ -113,8 +125,14 @@ private struct DataSettingsTab: View {
 
                 HStack {
                     if folderGranted {
-                        Label("Folder access granted", systemImage: "checkmark.seal.fill")
+                        // Show WHICH folder is granted — a wrong pick used to hide
+                        // behind a bare "granted" label with no way out.
+                        Label(ClaudeFolderAccess.grantedPathDisplay ?? "Folder access granted",
+                              systemImage: "checkmark.seal.fill")
                             .foregroundStyle(Theme.ok).font(.caption)
+                        Button("Change…") {
+                            Task { await model.changeClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
+                        }
                     } else {
                         Button("Grant access to ~/.claude…") {
                             Task { await model.grantClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
@@ -162,6 +180,10 @@ private struct DataSettingsTab: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
         if panel.runModal() == .OK {
+            // Persist security-scoped bookmarks so the sandboxed build keeps
+            // access to these folders across relaunches — the panel's own grant
+            // dies with the process.
+            panel.urls.forEach { ClaudeFolderAccess.rememberExtraFolder($0) }
             var lines = rootsText.isEmpty ? [] : rootsText.components(separatedBy: "\n")
             lines.append(contentsOf: panel.urls.map { $0.path })
             rootsText = lines.joined(separator: "\n")

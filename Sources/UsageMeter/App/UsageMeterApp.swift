@@ -29,6 +29,14 @@ struct UsageMeterApp: App {
         }
         .defaultSize(width: 920, height: 700)
 
+        // One-time welcome (first launch only) — a menu-bar-only app is
+        // otherwise invisible the first time it opens. See WelcomeGate.
+        Window("Welcome to UsageMeter", id: AppWindowID.welcome) {
+            WelcomeView()
+                .environmentObject(model)
+        }
+        .windowResizability(.contentSize)
+
         // claude.ai login (Source A) — compiled out of the local-only App Store build.
         #if !APPSTORE
         Window("Sign in to claude.ai", id: AppWindowID.accountLogin) {
@@ -43,4 +51,5 @@ struct UsageMeterApp: App {
 enum AppWindowID {
     static let dashboard = "dashboard"
     static let accountLogin = "account-login"
+    static let welcome = "welcome"
 }

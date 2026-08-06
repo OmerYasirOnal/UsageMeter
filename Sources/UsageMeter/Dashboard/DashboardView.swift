@@ -41,18 +41,24 @@ struct DashboardView: View {
                 if let account = model.snapshot.account, account.hasAnyMetric {
                     accountCards(account)
                 }
-                historyCard(points)
-                insightsRow(insights)
-                weekdayCard(all)
-                activityCard(all)
-                claudeCodeSummary
-                if !model.snapshot.claudeCode.byModel.isEmpty { byModelCard }
-                if !model.snapshot.claudeCode.byProject.isEmpty { byProjectCard }
-                if !model.snapshot.claudeCode.byProjectModel.isEmpty {
-                    ProjectModelMixCard(breakdown: DashboardMetrics.projectModelBreakdown(
-                        model.snapshot.claudeCode.byProjectModel))
+                if model.snapshot.claudeCode.recordCount == 0 {
+                    // Zero data: one clear card with the path forward instead of
+                    // a wall of hollow charts (worst pre-grant in the store build).
+                    emptyStateCard
+                } else {
+                    historyCard(points)
+                    insightsRow(insights)
+                    weekdayCard(all)
+                    activityCard(all)
+                    claudeCodeSummary
+                    if !model.snapshot.claudeCode.byModel.isEmpty { byModelCard }
+                    if !model.snapshot.claudeCode.byProject.isEmpty { byProjectCard }
+                    if !model.snapshot.claudeCode.byProjectModel.isEmpty {
+                        ProjectModelMixCard(breakdown: DashboardMetrics.projectModelBreakdown(
+                            model.snapshot.claudeCode.byProjectModel))
+                    }
+                    TeamCard()
                 }
-                TeamCard()
                 footer
             }
             .padding(24)
@@ -169,6 +175,56 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    // MARK: - Zero-data empty state
+
+    /// One centered card for the no-data dashboard: the scanning state, the
+    /// store build's grant CTA, or "appears automatically".
+    private var emptyStateCard: some View {
+        VStack(spacing: 12) {
+            if !model.hasCompletedFirstRefresh {
+                ProgressView()
+                Text("Scanning session logs…")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Image(systemName: "chart.bar.xaxis")
+                    .font(.system(size: 34)).foregroundStyle(.tertiary)
+                Text("No Claude Code usage yet").font(.title3.weight(.semibold))
+                #if APPSTORE
+                if !ClaudeFolderAccess.isGranted {
+                    Text("UsageMeter reads Claude Code's local session logs — token counts only, never your messages.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        Task { await model.grantClaudeFolderAccess() }
+                    } label: {
+                        Label("Grant access to ~/.claude…", systemImage: "folder.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .help("Claude Code keeps its session logs in the hidden ~/.claude folder in your home folder.")
+                } else {
+                    usageAppearsAutomatically
+                }
+                #else
+                usageAppearsAutomatically
+                #endif
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 280)
+        .card()
+    }
+
+    private var usageAppearsAutomatically: some View {
+        VStack(spacing: 6) {
+            Text("Use Claude Code and your usage appears here automatically — everything stays on this Mac.")
+                .font(.callout).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Link("New to Claude Code?", destination: URL(string: "https://claude.com/claude-code")!)
+                .font(.callout)
+        }
     }
 
     // MARK: - Usage history chart

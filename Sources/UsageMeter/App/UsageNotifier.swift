@@ -28,9 +28,12 @@ final class UsageNotifier {
     /// Source-B data alone (incl. the local-only App Store build).
     /// Only advances de-dup state when delivery is actually possible (bundled +
     /// authorized), so thresholds aren't silently "used up" before we can notify.
+    /// Permission is requested just-in-time — the first moment an alert is
+    /// actually due, never at launch — so the system dialog appears in context.
     func evaluate(_ account: AccountUsage?, todayTokens: Int, dailyBudgetTokens: Int,
                   enabled: Bool, now: Date = Date()) {
-        guard enabled, isAvailable, authorized else { return }
+        guard enabled, isAvailable else { return }
+        var nextStates = states
         var toFire: [UsageAlert] = []
         if let account {
             let metrics: [(String, UsageMetric?)] = [
@@ -44,17 +47,44 @@ final class UsageNotifier {
                 let result = NotificationPolicy.evaluate(
                     metricName: name, percent: metric.percent, resetsAt: metric.resetsAt,
                     now: now, prior: states[name])
-                states[name] = result.state
+                nextStates[name] = result.state
                 toFire.append(contentsOf: result.alerts)
             }
         }
         let budgetResult = DailyBudgetPolicy.evaluate(
             todayTokens: todayTokens, budgetTokens: dailyBudgetTokens,
             dayKey: Self.dayKey(for: now), prior: states[DailyBudgetPolicy.metricName])
-        states[DailyBudgetPolicy.metricName] = budgetResult.state
+        nextStates[DailyBudgetPolicy.metricName] = budgetResult.state
         toFire.append(contentsOf: budgetResult.alerts)
+        guard authorized else {
+            // Not (yet) authorized. If an alert is actually due, resolve the real
+            // status: ask the user now (.notDetermined) or adopt a grant made in
+            // System Settings. State stays untouched either way, so the due
+            // alert fires on the next evaluate once authorized.
+            if !toFire.isEmpty { resolveAuthorization() }
+            return
+        }
+        states = nextStates
         save()
         toFire.forEach(post)
+    }
+
+    /// Look up the real authorization status when a due alert finds us
+    /// unauthorized — the one moment a permission ask has genuine context.
+    private func resolveAuthorization() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            Task { @MainActor in
+                switch status {
+                case .notDetermined:
+                    self.requestAuthorizationIfNeeded()
+                case .authorized, .provisional:
+                    self.authorized = true
+                default:
+                    break   // denied — nothing to do here; never re-nag
+                }
+            }
+        }
     }
 
     /// Local-calendar day key (what a user means by "today").

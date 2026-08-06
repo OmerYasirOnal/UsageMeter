@@ -310,14 +310,16 @@ struct MenuBarContentView: View {
     /// with no path forward" dead end in the sandboxed build.
     @ViewBuilder
     private var emptyState: some View {
-        if !model.hasLoadedOnce {
+        if !model.hasCompletedFirstRefresh {
+            // Gated on the first REAL refresh — the initial full parse of a big
+            // history can take many seconds; don't claim "no usage" meanwhile.
             Text("Scanning session logs…")
                 .font(.caption2).foregroundStyle(.secondary)
         } else {
             #if APPSTORE
             if !folderGranted {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("UsageMeter needs permission to read your Claude Code session logs (token counts only — never messages).")
+                    Text("UsageMeter reads Claude Code's local session logs — token counts only, never your messages.")
                         .font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button {
@@ -327,6 +329,12 @@ struct MenuBarContentView: View {
                         }
                     } label: {
                         Label("Grant access to ~/.claude…", systemImage: "folder.badge.plus")
+                    }
+                    .help("Claude Code keeps its session logs in the hidden ~/.claude folder in your home folder.")
+                    if model.lastGrantDeclinedAt != nil {
+                        Text("No rush — you can grant access anytime, here or in Settings › Data.")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else {
@@ -338,10 +346,16 @@ struct MenuBarContentView: View {
         }
     }
 
+    /// Plain language, no chores: the app refreshes itself (no "then refresh"),
+    /// and people without Claude Code get a pointer instead of a dead end.
     private var noUsageYet: some View {
-        Text("No Claude Code usage yet. Run Claude Code, then refresh.")
-            .font(.caption2).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("No Claude Code usage yet — usage appears here automatically.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Link("New to Claude Code?", destination: URL(string: "https://claude.com/claude-code")!)
+                .font(.caption2)
+        }
     }
 
     private func blockSection(_ block: UsageBlock) -> some View {
