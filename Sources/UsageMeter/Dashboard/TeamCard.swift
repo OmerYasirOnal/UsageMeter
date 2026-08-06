@@ -47,7 +47,7 @@ struct TeamCard: View {
         VStack(spacing: 6) {
             Image(systemName: "person.2").font(.title2).foregroundStyle(.secondary)
             Text("No team files yet").font(.callout.weight(.medium))
-            Text("Each member exports Export ▸ Team summary from their UsageMeter and sends you the file. Drop the files here.")
+            Text("Each member chooses Export ▸ Team summary in their own UsageMeter and sends you the file. Drop the files here.")
                 .font(.caption).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -60,7 +60,7 @@ struct TeamCard: View {
                 Text("Member").frame(maxWidth: .infinity, alignment: .leading)
                 Text("Tokens · 90d").frame(width: 110, alignment: .trailing)
                 Text("Active days").frame(width: 90, alignment: .trailing)
-                Text("7-day Δ").frame(width: 70, alignment: .trailing)
+                Text("7-day change").frame(width: 84, alignment: .trailing)
                 Text("Last active").frame(width: 90, alignment: .trailing)
                 Color.clear.frame(width: 24)
             }
@@ -77,7 +77,7 @@ struct TeamCard: View {
                     Text("\(row.activeDays)")
                         .monospacedDigit().frame(width: 90, alignment: .trailing)
                     Text(row.weekOverWeek.map { String(format: "%+.0f%%", $0 * 100) } ?? "—")
-                        .monospacedDigit().frame(width: 70, alignment: .trailing)
+                        .monospacedDigit().frame(width: 84, alignment: .trailing)
                         .foregroundStyle(.secondary)
                     Text(row.lastActiveDay ?? "—")
                         .frame(width: 90, alignment: .trailing).foregroundStyle(.secondary)

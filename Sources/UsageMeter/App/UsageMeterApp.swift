@@ -39,7 +39,7 @@ struct UsageMeterApp: App {
 
         // claude.ai login (Source A) — compiled out of the local-only App Store build.
         #if !APPSTORE
-        Window("Sign in to claude.ai", id: AppWindowID.accountLogin) {
+        Window("Sign In to claude.ai", id: AppWindowID.accountLogin) {
             AccountLoginScreen(auth: model.accountAuth)
                 .environmentObject(model)
         }

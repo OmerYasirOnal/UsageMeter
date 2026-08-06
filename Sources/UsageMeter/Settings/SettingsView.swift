@@ -37,8 +37,8 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Appearance") {
-                Picker("Theme", selection: $model.settings.appearance) {
+            Section {
+                Picker("Appearance", selection: $model.settings.appearance) {
                     ForEach(AppAppearance.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -50,7 +50,7 @@ private struct GeneralSettingsTab: View {
                 // Account-dependent controls/copy are compiled out of the
                 // local-only App Store build — there is no login there.
                 #if !APPSTORE
-                Toggle("Show account session % in the menu bar", isOn: $model.settings.showPercentInMenuBar)
+                Toggle("Show session % in the menu bar", isOn: $model.settings.showPercentInMenuBar)
                 #endif
                 Toggle("Show today's tokens in the menu bar", isOn: $model.settings.showTokensInMenuBar)
             }
@@ -100,7 +100,7 @@ private struct DataSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Claude Code logs (Source B)") {
+            Section("Claude Code logs") {
                 Text("Folders scanned for Claude Code session logs (one path per line). Leave empty to use the defaults (~/.claude/projects and the Xcode CodingAssistant path).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -139,7 +139,7 @@ private struct DataSettingsTab: View {
                             Task { await model.changeClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
                         }
                     } else {
-                        Button("Grant access to ~/.claude…") {
+                        Button("Grant Access to ~/.claude…") {
                             Task { await model.grantClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
                         }
                     }
@@ -154,9 +154,15 @@ private struct DataSettingsTab: View {
                 Stepper(value: $model.settings.refreshIntervalMinutes, in: 1...60, step: 1) {
                     Text("Every \(Int(model.settings.refreshIntervalMinutes)) min")
                 }
-                Text("Source A and the status page are polled politely on top of this; the popover also refreshes on open.")
+                #if APPSTORE
+                Text("Claude's service status refreshes on its own schedule as well; the popover also refreshes when opened.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                #else
+                Text("Account usage and Claude's service status refresh on their own schedule as well; the popover also refreshes when opened.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                #endif
             }
         }
         .formStyle(.grouped)
@@ -326,18 +332,18 @@ private struct AccountSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("claude.ai (Source A)") {
+            Section("claude.ai account") {
                 HStack {
                     if model.accountAuth.isAuthenticated {
                         Label("Signed in", systemImage: "checkmark.seal.fill")
                             .foregroundStyle(Theme.ok)
                         Spacer()
-                        Button("Log out") { Task { await model.logOut() } }
+                        Button("Sign Out") { Task { await model.logOut() } }
                     } else {
-                        Label("Not signed in (local-only mode)", systemImage: "lock.open")
+                        Label("Not signed in — local data only", systemImage: "lock.open")
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Log in…") {
+                        Button("Sign In…") {
                             openWindow(id: AppWindowID.accountLogin)
                             NSApp.activate(ignoringOtherApps: true)
                         }
@@ -345,7 +351,7 @@ private struct AccountSettingsTab: View {
                         .tint(Theme.accent)
                     }
                 }
-                Text("Logging in to claude.ai uses an unofficial usage endpoint (a Terms-of-Service grey area). UsageMeter never sees your password — only session cookies are stored, and Log out wipes them. The app stays fully usable without logging in.")
+                Text("Signing in reads your usage numbers from claude.ai through an unofficial interface — a grey area in Anthropic's Terms of Service. UsageMeter never sees your password — only session cookies are stored, and signing out wipes them. The app stays fully usable without signing in.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -402,11 +408,11 @@ private struct AboutSettingsTab: View {
                 #endif
             }
             Section("Privacy") {
-                Label("Local logs (Source B): UsageMeter reads only token counts, model names, and timestamps — never message content.",
+                Label("Local logs: UsageMeter reads only token counts, model names, and timestamps — never message content.",
                       systemImage: "lock.shield")
                     .font(.caption)
                 #if !APPSTORE
-                Label("Account (Source A): UsageMeter reads only your usage percentages and reset times from claude.ai — never conversation content. Only your login session is stored locally, and Log out wipes it.",
+                Label("claude.ai account: UsageMeter reads only your usage percentages and reset times — never conversation content. Only your sign-in session is stored locally, and signing out wipes it.",
                       systemImage: "lock.shield")
                     .font(.caption)
                 #endif

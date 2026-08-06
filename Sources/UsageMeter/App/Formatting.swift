@@ -46,9 +46,9 @@ enum Formatting {
         return f.string(from: amount as NSNumber) ?? String(format: "%.2f %@", amount, currency)
     }
 
-    /// "just now", "3m ago", "2h ago", or "never".
-    static func relativeUpdated(_ date: Date?, now: Date = Date()) -> String {
-        guard let date else { return "never" }
+    /// "just now", "3m ago", "2h ago". Callers handle the no-stamp-yet case
+    /// themselves ("Waiting for first update…") — "never" is not user copy.
+    static func relativeUpdated(_ date: Date, now: Date = Date()) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         switch seconds {
         case ..<45:

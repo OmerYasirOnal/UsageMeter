@@ -81,7 +81,7 @@ public enum NotificationPolicy {
             alerts.append(UsageAlert(
                 metric: metricName, kind: .threshold(highest),
                 title: "\(metricName): \(highest)%+ used",
-                body: "You've used over \(highest)% of your \(metricName.lowercased()) limit."))
+                body: "You've used over \(highest)% of your \(metricName) limit."))
         }
         state.firedThresholds = Array(alreadyFired.union(crossedNow)).sorted()
 
@@ -99,7 +99,7 @@ public enum NotificationPolicy {
                     alerts.append(UsageAlert(
                         metric: metricName, kind: .burnRate,
                         title: "\(metricName): on track to hit the limit",
-                        body: "At your recent pace you'll reach your \(metricName.lowercased()) limit before it resets."))
+                        body: "At your recent pace you'll reach your \(metricName) limit before it resets."))
                 }
             }
         }

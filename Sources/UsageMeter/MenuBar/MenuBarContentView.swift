@@ -125,7 +125,7 @@ struct MenuBarContentView: View {
                 Spacer()
                 statusIncidentRow
                 #if !APPSTORE
-                Button("Log out") { Task { await model.logOut() } }
+                Button("Sign Out") { Task { await model.logOut() } }
                     .buttonStyle(.borderless)
                     .font(.caption2)
                     .foregroundStyle(Theme.accent)
@@ -267,7 +267,7 @@ struct MenuBarContentView: View {
             Button { openLogin() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "person.crop.circle.badge.plus")
-                    Text("Log in to claude.ai").fontWeight(.semibold)
+                    Text("Sign in to claude.ai").fontWeight(.semibold)
                     Spacer()
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).opacity(0.8)
                 }
@@ -278,7 +278,7 @@ struct MenuBarContentView: View {
                 .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
-            Text("See your live session & weekly % — local-only until you log in.")
+            Text("See your live session and weekly limits from claude.ai. Everything else works without signing in.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -301,7 +301,7 @@ struct MenuBarContentView: View {
             if cc.recordCount == 0 {
                 emptyState
             } else {
-                Text("\(cc.sessionCount) sessions · all-time ≈ \(Formatting.tokens(cc.total.totalTokens))")
+                Text("\(cc.sessionCount) \(cc.sessionCount == 1 ? "session" : "sessions") · all-time ≈ \(Formatting.tokens(cc.total.totalTokens))")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -330,7 +330,7 @@ struct MenuBarContentView: View {
                             folderGranted = ClaudeFolderAccess.isGranted
                         }
                     } label: {
-                        Label("Grant access to ~/.claude…", systemImage: "folder.badge.plus")
+                        Label("Grant Access to ~/.claude…", systemImage: "folder.badge.plus")
                     }
                     .help("Claude Code keeps its session logs in the hidden ~/.claude folder in your home folder.")
                     if model.lastGrantDeclinedAt != nil {
@@ -434,10 +434,15 @@ struct MenuBarContentView: View {
                     // When logged in, "Updated" reflects the ACCOUNT fetch time (the
                     // % is what the user cares about), not the local log scan (which
                     // never fails and would always read "just now").
-                    let stamp = model.snapshot.account?.fetchedAt ?? model.snapshot.lastUpdated
-                    Text("Updated \(Formatting.relativeUpdated(stamp, now: context.date))")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                    if let stamp = model.snapshot.account?.fetchedAt ?? model.snapshot.lastUpdated {
+                        Text("Updated \(Formatting.relativeUpdated(stamp, now: context.date))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    } else {
+                        Text("Waiting for first update…")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
                 Button("Quit") { NSApp.terminate(nil) }
                     .buttonStyle(.plain)

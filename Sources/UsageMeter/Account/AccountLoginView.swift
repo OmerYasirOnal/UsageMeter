@@ -172,7 +172,7 @@ struct AccountLoginView: NSViewRepresentable {
                 contentRect: NSRect(x: 0, y: 0, width: 480, height: 700),
                 styleMask: [.titled, .closable, .resizable],
                 backing: .buffered, defer: false)
-            window.title = "Sign in"
+            window.title = "Sign In"
             window.isReleasedWhenClosed = false
             window.contentView = popup
             // Center over the login window (not the screen) so the flow reads
@@ -368,7 +368,7 @@ struct AccountLoginScreen: View {
                     Button { controller.reload() } label: { Image(systemName: "arrow.clockwise") }
                         .help("Reload")
                 }
-                Button("Done") { dismissWindow(id: AppWindowID.accountLogin) }
+                Button("Close") { dismissWindow(id: AppWindowID.accountLogin) }
                     .buttonStyle(.bordered)
             }
             .padding(10)
@@ -426,11 +426,11 @@ struct AccountLoginScreen: View {
             Divider()
             VStack(alignment: .leading, spacing: 4) {
                 if !isEmailStep && !isConsentStep {
-                    Label("If \u{201C}Continue with Google\u{201D} errors, try \u{201C}Continue with email\u{201D}.",
+                    Label("If \u{201C}Continue with Google\u{201D} fails, try \u{201C}Continue with email.\u{201D}",
                           systemImage: "lightbulb")
                         .font(.caption2).foregroundStyle(Theme.accent)
                 }
-                Text("UsageMeter never sees your password — only your claude.ai login session is stored locally, and Log out wipes it. It reads only usage percentages and reset times, never conversation content. This window closes by itself once your numbers are captured.")
+                Text("UsageMeter never sees your password — only your claude.ai session is stored locally, and signing out wipes it. It reads only usage percentages and reset times, never conversation content. This window closes by itself once your usage numbers arrive.")
                     .font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -471,8 +471,8 @@ struct AccountLoginScreen: View {
 
     private var headerTitle: String {
         if isConsentStep { return "Before You Continue" }
-        if isEmailStep { return "Sign in with Email" }
-        return "Sign in to claude.ai"
+        if isEmailStep { return "Sign In with Email" }
+        return "Sign In to claude.ai"
     }
 
     private func acceptConsent() {
@@ -494,9 +494,9 @@ struct AccountLoginScreen: View {
         VStack(spacing: 16) {
             Spacer(minLength: 12)
             VStack(alignment: .leading, spacing: 14) {
-                Text("UsageMeter's account features (session %, weekly %, real spend) read your usage numbers by automatically signing in to claude.ai — the same way you're already logged in, just replayed by the app instead of a browser tab.")
-                Text("Anthropic's Consumer Terms of Service prohibit accessing their Services \u{201C}through automated or non-human means\u{201D} except via an official API key. This app does exactly that — for read-only usage numbers only, never your messages or account actions — which means using this feature falls outside Anthropic's stated Terms.")
-                Text("This is entirely optional. Claude Code token tracking works fully without ever logging in.")
+                Text("UsageMeter's account features (session %, weekly %, real spend) read your usage numbers by signing in to claude.ai for you — the same login session a browser tab would hold, kept by the app instead.")
+                Text("Anthropic's Consumer Terms of Service prohibit accessing their Services \u{201C}through automated or non-human means\u{201D} except via an official API key. This app does exactly that — it reads only your usage numbers, never your messages or account actions — which means using this feature falls outside Anthropic's stated Terms.")
+                Text("This is entirely optional. Claude Code token tracking works fully without ever signing in.")
             }
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -537,12 +537,12 @@ struct AccountLoginScreen: View {
     private var emailStep: some View {
         VStack(spacing: 16) {
             Spacer(minLength: 12)
-            Text("Enter your email and follow these steps to verify.")
+            Text("Sign in with the email you use for claude.ai.")
                 .font(.callout).foregroundStyle(.secondary)
 
             VStack(alignment: .leading, spacing: 0) {
-                stepRow(number: "1", title: "Enter your Claude email",
-                        detail: "Use the email you log in to claude.ai with.")
+                stepRow(number: "1", title: "Enter your claude.ai email",
+                        detail: "Use the email you sign in to claude.ai with.")
                 Divider().padding(.vertical, 12)
                 stepRow(number: "2", title: "Check your inbox",
                         detail: "Claude sends you a sign-in code.")
@@ -557,14 +557,14 @@ struct AccountLoginScreen: View {
             Spacer(minLength: 12)
 
             HStack(spacing: 10) {
-                TextField("Enter your claude.ai email…", text: $email)
+                TextField("name@example.com", text: $email)
                     .textFieldStyle(.roundedBorder)
                     .textContentType(.username)
                     .onSubmit(submitEmail)
                 Button {
                     submitEmail()
                 } label: {
-                    Label("Sign in to Claude", systemImage: "envelope.fill")
+                    Label("Sign In to Claude", systemImage: "envelope.fill")
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -616,7 +616,7 @@ struct AccountLoginScreen: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 44)).foregroundStyle(Theme.ok)
                 Text("You're all set").font(.title3.weight(.semibold))
-                Text("Usage captured — closing…").font(.callout).foregroundStyle(.secondary)
+                Text("Usage received — closing…").font(.callout).foregroundStyle(.secondary)
             case .autofilling:
                 ProgressView().controlSize(.large)
                 Text("Sending you a sign-in code…").font(.title3.weight(.semibold))
