@@ -211,7 +211,17 @@ struct SectionLabel: View {
 /// so synthetic numbers can never be mistaken for real usage. Callers gate it on
 /// `DemoData.isEnabled`.
 struct SampleDataBanner: View {
+    /// The App Store screenshot pipeline (Scripts/release) captures demo data
+    /// but must show the product, not the preview chrome — this env flag exists
+    /// for that pipeline only and has no user-facing switch.
+    private static let hiddenForScreenshots =
+        ProcessInfo.processInfo.environment["USAGEMETER_SCREENSHOT"] == "1"
+
     var body: some View {
+        if Self.hiddenForScreenshots { EmptyView() } else { banner }
+    }
+
+    private var banner: some View {
         HStack(spacing: 7) {
             Image(systemName: "wand.and.stars")
             Text("Sample data — for preview only")

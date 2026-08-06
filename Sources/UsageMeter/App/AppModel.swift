@@ -381,7 +381,11 @@ final class AppModel: ObservableObject {
     func pinStatusBarAppearance() {
         let pin = settings.appearance == .system ? nil : Self.systemAppearance
         for window in NSApp.windows where window.className.contains("NSStatusBarWindow") {
-            window.appearance = pin
+            // Idempotent: re-assigning a fresh NSAppearance instance dirties the
+            // window and this is called from the label's onAppear.
+            if window.appearance?.name != pin?.name {
+                window.appearance = pin
+            }
         }
     }
 

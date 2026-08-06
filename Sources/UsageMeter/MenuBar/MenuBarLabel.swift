@@ -25,12 +25,13 @@ struct MenuBarLabel: View {
             if DemoData.isEnabled {
                 Text("DEMO").font(.system(size: 10, weight: .bold, design: .rounded))
             }
-            // Periodic so the elapsed-time fill keeps advancing between data
-            // refreshes (the session-% path re-renders on refresh anyway).
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                Image(nsImage: gaugeImage(now: context.date))
-                    .renderingMode(.original)
-            }
+            // No TimelineView here: the menu-bar label is snapshotted, and a
+            // schedule anchored at `.now` re-arms on every evaluation — the
+            // resulting update loop keeps the status item from ever appearing.
+            // The elapsed-time fill advances on the model's refresh cadence,
+            // which is plenty for a 5-hour window.
+            Image(nsImage: gaugeImage(now: Date()))
+                .renderingMode(.original)
             if model.settings.showPercentInMenuBar, let session = model.snapshot.account?.session {
                 Text("\(session.displayPercent)%").monospacedDigit()
             } else if model.settings.showTokensInMenuBar {
