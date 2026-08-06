@@ -1,6 +1,6 @@
 # Privacy Policy — UsageMeter
 
-_Last updated: 2026-06-30_
+_Last updated: 2026-08-06_
 
 **Short version: UsageMeter does not collect, transmit, store on any server, or
 share any of your data. There is no analytics, no telemetry, no tracking, no
@@ -29,9 +29,13 @@ local data.
 
 UsageMeter makes network requests only to:
 
-- `status.claude.com` — the public service-status page; and
+- `status.claude.com` — the public service-status page;
 - `claude.ai` — **only if you log in**, and only to your own account, to read the
-  same usage numbers shown on `claude.ai/settings/usage`.
+  same usage numbers shown on `claude.ai/settings/usage`; and
+- `api.github.com` — **GitHub/Homebrew builds only**: a plain, unauthenticated
+  "latest release" check so the app can tell you an update exists. It carries no
+  account data or identifiers. The Mac App Store build makes no such request —
+  updates arrive through the App Store.
 
 Nothing is ever sent to the developer or any third party.
 
