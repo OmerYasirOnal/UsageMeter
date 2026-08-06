@@ -12,9 +12,10 @@ removed the 47 accidentally committed `.playwright-mcp/` App Store Connect
 automation artifacts (+ gitignored the dir), moved the ASC API key/issuer IDs out
 of `Scripts/release/` into env vars, disclosed the GitHub update-check endpoint
 in PRIVACY.md/privacy.html, deleted 11 dead remote branches, refreshed stale
-docs (this file, CLAUDE.md, README test count). **Unreleased work:** 13 commits
-after the v1.2.1 tag (project×model dashboard analytics, 2026-07-11) are on main
-but in no release yet — ship with the next version. Open decision:
+docs (this file, CLAUDE.md, README test count). **Unreleased work:** the
+project×model dashboard-analytics series (13 feature commits of 2026-07-11,
+ending at `865ba57`) is on main but in no release yet — ship it with the next
+version. Open decision:
 `docs/TOS_REVIEW.md` remains publicly served via GitHub Pages.
 
 ### v1.2.1 — menu-bar gauge purple fill (2026-07-10, all shipped)

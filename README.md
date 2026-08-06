@@ -31,7 +31,7 @@ It tracks three independent things:
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter menu-bar popover in the Kiln design — session hero with a reset countdown, weekly limit, and today's Claude Code tokens and API value">
+  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter menu-bar popover — session hero with a reset countdown, weekly limit, and today's Claude Code tokens">
 </p>
 
 ---

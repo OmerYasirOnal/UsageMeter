@@ -1,6 +1,7 @@
 #!/bin/zsh
 set -e
 SCRATCH="${SCRATCH:?set SCRATCH to a scratch dir containing ExportOptions.plist}"
+: "${ASC_API_KEY_ID:?set ASC_API_KEY_ID}" "${ASC_API_ISSUER_ID:?set ASC_API_ISSUER_ID}"
 REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$REPO"
 
