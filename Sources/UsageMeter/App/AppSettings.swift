@@ -12,7 +12,7 @@ struct AppSettings: Equatable {
     var showTokensInMenuBar: Bool
     /// Show the account session % as the menu-bar title (Source A, when logged in).
     var showPercentInMenuBar: Bool
-    /// Notify at 50/75/90% and when on track to hit a limit before reset.
+    /// Notify at 75/90% and when on track to hit a limit before reset.
     var notificationsEnabled: Bool
     /// Alert once per day when today's Claude Code usage crosses this many
     /// tokens. Works from local logs alone — no account needed. 0 = off.

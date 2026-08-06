@@ -188,10 +188,10 @@ final class AppModel: ObservableObject {
             hasLoadedOnce = true
             hasCompletedFirstRefresh = true
             updateCycleObservations(snapshot.account)
-            notifier.evaluate(snapshot.account,
-                              todayTokens: snapshot.claudeCode.today.totalTokens,
-                              dailyBudgetTokens: settings.dailyBudgetTokens,
-                              enabled: settings.notificationsEnabled)
+            await notifier.evaluate(snapshot.account,
+                                    todayTokens: snapshot.claudeCode.today.totalTokens,
+                                    dailyBudgetTokens: settings.dailyBudgetTokens,
+                                    enabled: settings.notificationsEnabled)
         } while pendingRefresh
         isRefreshing = false
         await maybeCheckForUpdates()

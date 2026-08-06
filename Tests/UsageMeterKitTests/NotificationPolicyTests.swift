@@ -7,10 +7,18 @@ import Foundation
     let now = TestTime.date("2026-06-30T12:00:00Z")
 
     @Test func firesHighestNewlyCrossedThresholdOnce() {
-        let r = NotificationPolicy.evaluate(metricName: "Session", percent: 76, resetsAt: reset, now: now, prior: nil)
+        let r = NotificationPolicy.evaluate(metricName: "Session", percent: 92, resetsAt: reset, now: now, prior: nil)
         let thresholds = r.alerts.compactMap { if case .threshold(let t) = $0.kind { return t } else { return nil } }
-        #expect(thresholds == [75])                        // 75 fired, not 50+75 burst
-        #expect(Set(r.state.firedThresholds) == [50, 75])  // both marked fired
+        #expect(thresholds == [90])                        // 90 fired, not 75+90 burst
+        #expect(Set(r.state.firedThresholds) == [75, 90])  // both marked fired
+    }
+
+    @Test func fiftyPercentIsNoLongerAThreshold() {
+        // 50% carried no actionable signal on a 5-hour session cycle — the first
+        // alert now lands at 75, matching the menu-bar tint escalation.
+        let r = NotificationPolicy.evaluate(metricName: "Session", percent: 60, resetsAt: reset, now: now, prior: nil)
+        #expect(r.alerts.isEmpty)
+        #expect(r.state.firedThresholds.isEmpty)
     }
 
     @Test func doesNotRefireAlreadyFiredThresholds() {

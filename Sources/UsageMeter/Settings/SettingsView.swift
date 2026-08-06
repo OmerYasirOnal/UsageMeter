@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UserNotifications
 import UsageMeterKit
 
 /// Tabbed settings, standard macOS anatomy. Each tab is its own focused Form;
@@ -123,6 +124,10 @@ private struct DataSettingsTab: View {
                     Spacer()
                 }
 
+                // Sandbox grant row — App Store build only. The direct-download
+                // build reads ~/.claude without a grant, so showing the button
+                // there just asks users to reason about distribution channels.
+                #if APPSTORE
                 HStack {
                     if folderGranted {
                         // Show WHICH folder is granted — a wrong pick used to hide
@@ -140,8 +145,9 @@ private struct DataSettingsTab: View {
                     }
                     Spacer()
                 }
-                Text("Only needed for the sandboxed / Mac App Store build — the direct-download build reads ~/.claude automatically.")
+                Text("UsageMeter needs one-time permission to read your Claude folder (token counts only — never messages).")
                     .font(.caption2).foregroundStyle(.secondary)
+                #endif
             }
 
             Section("Refresh") {
@@ -156,6 +162,9 @@ private struct DataSettingsTab: View {
         .formStyle(.grouped)
         .onAppear {
             rootsText = model.settings.projectRootPaths.joined(separator: "\n")
+            // Returning to the tab must reflect a grant made elsewhere (popover
+            // CTA, welcome window) — the seed at init happens only once.
+            folderGranted = ClaudeFolderAccess.isGranted
         }
         .onDisappear { commitRoots() }   // leaving the tab commits, like focus loss
     }
@@ -199,6 +208,9 @@ private struct NotificationSettingsTab: View {
     /// Keeps the Picker on "Custom" after the user chooses it — before a number
     /// is typed, the stored budget alone can't distinguish Custom from a preset.
     @State private var customBudget = false
+    /// System permission is .denied — without this row the toggle looks
+    /// functional while alerts silently never arrive.
+    @State private var permissionDenied = false
 
     /// Preset daily token budgets; anything else is entered via "Custom".
     private static let budgetPresets = [10_000_000, 25_000_000, 50_000_000, 100_000_000]
@@ -209,12 +221,22 @@ private struct NotificationSettingsTab: View {
         Form {
             Section("Alerts") {
                 Toggle("Alert me near my limits", isOn: $model.settings.notificationsEnabled)
+                if model.settings.notificationsEnabled && permissionDenied {
+                    // The toggle alone can't deliver anything after a system-level
+                    // denial — say so and hand over the only fix.
+                    HStack(spacing: 8) {
+                        Label("Notifications are turned off in System Settings.", systemImage: "bell.slash")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                        Button("Open System Settings…") { Self.openNotificationSystemSettings() }
+                            .controlSize(.small)
+                    }
+                }
                 #if APPSTORE
                 Text("Notifies you when today's Claude Code tokens cross your daily budget. (Requires notification permission.)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 #else
-                Text("Notifies you at 50%, 75%, and 90% of your session and weekly limits, when your current pace would hit a limit before it resets, and when today's Claude Code tokens cross your daily budget. (Account alerts require signing in; all alerts require notification permission.)")
+                Text("Notifies you at 75% and 90% of your session and weekly limits, when your current pace would hit a limit before it resets, and when today's Claude Code tokens cross your daily budget. (Account alerts require signing in; all alerts require notification permission.)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 #endif
@@ -247,6 +269,27 @@ private struct NotificationSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { refreshPermissionStatus() }
+        .onChange(of: model.settings.notificationsEnabled) { _, enabled in
+            // Toggle-on triggers the (possibly no-op after a prior denial)
+            // system request — re-read so the denied row appears right away.
+            if enabled { refreshPermissionStatus() }
+        }
+    }
+
+    /// Re-read the system permission (on appear and toggle-on) so a denial or a
+    /// grant made in System Settings shows up here without a relaunch.
+    private func refreshPermissionStatus() {
+        guard Bundle.main.bundleIdentifier != nil else { return }   // unbundled `swift run`
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let denied = settings.authorizationStatus == .denied
+            Task { @MainActor in permissionDenied = denied }
+        }
+    }
+
+    private static func openNotificationSystemSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     /// Picker selection: 0 = Off, a preset's token count, or `customTag`.

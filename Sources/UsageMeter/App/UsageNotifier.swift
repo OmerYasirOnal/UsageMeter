@@ -2,13 +2,15 @@ import Foundation
 import UserNotifications
 import UsageMeterKit
 
-/// Raises local notifications at 50/75/90% and when burn-rate projects hitting a
+/// Raises local notifications at 75/90% and when burn-rate projects hitting a
 /// limit before reset. Decision logic lives in `NotificationPolicy` (Kit); this is
 /// the plumbing + per-metric state persistence.
 @MainActor
 final class UsageNotifier {
     private let defaultsKey = "notifier.metricStates.v1"
     private var states: [String: MetricAlertState] = [:]
+    /// Last-known delivery permission — refreshed from the system on every
+    /// `evaluate()`, never trusted across passes.
     private(set) var authorized = false
 
     init() { load() }
@@ -31,8 +33,12 @@ final class UsageNotifier {
     /// Permission is requested just-in-time — the first moment an alert is
     /// actually due, never at launch — so the system dialog appears in context.
     func evaluate(_ account: AccountUsage?, todayTokens: Int, dailyBudgetTokens: Int,
-                  enabled: Bool, now: Date = Date()) {
+                  enabled: Bool, now: Date = Date()) async {
         guard enabled, isAvailable else { return }
+        // Re-read the REAL status every pass (never a cached one-shot bool): a
+        // grant or revoke made in System Settings takes effect without relaunch.
+        let status = await currentAuthorizationStatus()
+        authorized = (status == .authorized || status == .provisional)
         var nextStates = states
         var toFire: [UsageAlert] = []
         if let account {
@@ -57,11 +63,12 @@ final class UsageNotifier {
         nextStates[DailyBudgetPolicy.metricName] = budgetResult.state
         toFire.append(contentsOf: budgetResult.alerts)
         guard authorized else {
-            // Not (yet) authorized. If an alert is actually due, resolve the real
-            // status: ask the user now (.notDetermined) or adopt a grant made in
-            // System Settings. State stays untouched either way, so the due
-            // alert fires on the next evaluate once authorized.
-            if !toFire.isEmpty { resolveAuthorization() }
+            // Not (yet) authorized. If an alert is actually due and the user was
+            // never asked, ask now — the one moment a permission request has
+            // genuine context (denied stays silent; never re-nag). State stays
+            // untouched either way, so the due alert fires on the next evaluate
+            // once authorized.
+            if !toFire.isEmpty, status == .notDetermined { requestAuthorizationIfNeeded() }
             return
         }
         states = nextStates
@@ -69,20 +76,12 @@ final class UsageNotifier {
         toFire.forEach(post)
     }
 
-    /// Look up the real authorization status when a due alert finds us
-    /// unauthorized — the one moment a permission ask has genuine context.
-    private func resolveAuthorization() {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            let status = settings.authorizationStatus
-            Task { @MainActor in
-                switch status {
-                case .notDetermined:
-                    self.requestAuthorizationIfNeeded()
-                case .authorized, .provisional:
-                    self.authorized = true
-                default:
-                    break   // denied — nothing to do here; never re-nag
-                }
+    /// The system's actual authorization status (only the Sendable enum crosses
+    /// back onto the main actor).
+    private func currentAuthorizationStatus() async -> UNAuthorizationStatus {
+        await withCheckedContinuation { continuation in
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                continuation.resume(returning: settings.authorizationStatus)
             }
         }
     }

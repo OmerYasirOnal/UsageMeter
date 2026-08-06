@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of usage alert to raise.
 public enum UsageAlertKind: Equatable, Sendable {
-    case threshold(Int)   // crossed 50 / 75 / 90 %
+    case threshold(Int)   // crossed 75 / 90 %
     case burnRate         // projected to hit the limit before reset
     case budget           // today's local token usage crossed the user's daily budget
 }
@@ -44,7 +44,9 @@ public struct MetricAlertState: Codable, Equatable, Sendable {
 
 /// Pure decision logic for limit notifications (testable; no UNUserNotificationCenter).
 public enum NotificationPolicy {
-    public static let thresholds = [50, 75, 90]
+    /// 75 is the first genuinely actionable moment; matches the menu-bar tint
+    /// escalation. (50 was noise several times a day on a 5-hour session cycle.)
+    public static let thresholds = [75, 90]
     /// Require at least this much observation before projecting a burn-rate, so we
     /// don't extrapolate a multi-day window from a few minutes of data.
     public static let minBurnObservation: TimeInterval = 30 * 60
