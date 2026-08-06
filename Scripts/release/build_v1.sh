@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -e
-SCRATCH="/private/tmp/claude-501/-Users-omeryasironal-Projects-usage-meter/86cdfb92-717b-4f50-98c8-82f6be0c8c56/scratchpad"
-REPO="/Users/omeryasironal/Projects/usage-meter"
+SCRATCH="${SCRATCH:?set SCRATCH to a scratch dir containing ExportOptions.plist}"
+REPO="${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$REPO"
 
 echo "### [1/5] xcodegen generate (local-only: APPSTORE flag, v1.0.0 build 7)"
@@ -37,6 +37,7 @@ echo "### [5/5] upload via altool"
 PKG=$(ls "$SCRATCH/export_v1"/*.pkg 2>/dev/null | head -1)
 echo "PKG=$PKG"
 xcrun altool --upload-app -f "$PKG" -t macos \
-  --apiKey 93HFBMV3MA --apiIssuer 3894e346-c886-4ca5-91b7-773aaa6e85bd
+  --apiKey "${ASC_API_KEY_ID:?set ASC_API_KEY_ID}" \
+  --apiIssuer "${ASC_API_ISSUER_ID:?set ASC_API_ISSUER_ID}"
 
 echo "### V1 UPLOAD DONE"
