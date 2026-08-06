@@ -195,6 +195,21 @@ import Foundation
         #expect(DashboardMetrics.weekdayObservedWeeks(points, now: now, calendar: utcCalendar()) == 2)
     }
 
+    @Test func todayModelUsagePicksTodayAndSortsDescending() {
+        let buckets = [
+            DayModelUsage(day: "2026-06-28", family: .sonnet,
+                          usage: TokenUsage(outputTokens: 100), estimatedCost: nil),
+            DayModelUsage(day: "2026-06-28", family: .fable,
+                          usage: TokenUsage(outputTokens: 900), estimatedCost: nil),
+            DayModelUsage(day: "2026-06-27", family: .opus,
+                          usage: TokenUsage(outputTokens: 500), estimatedCost: nil)
+        ]
+        let now = TestTime.date("2026-06-28T12:00:00Z")
+        let todays = DashboardMetrics.todayModelUsage(buckets, now: now, calendar: utcCalendar())
+        #expect(todays.map(\.family) == [.fable, .sonnet])   // yesterday's Opus excluded
+        #expect(todays.first?.usage.totalTokens == 900)
+    }
+
     // MARK: - Project × model breakdown
 
     @Test func projectModelBreakdownComputesPercentagesAndSortOrder() {

@@ -301,6 +301,14 @@ struct MenuBarContentView: View {
             if cc.recordCount == 0 {
                 emptyState
             } else {
+                let todayModels = DashboardMetrics.todayModelUsage(cc.dailyByModel)
+                if !todayModels.isEmpty {
+                    // Which models today's tokens went to — top three, largest first.
+                    Text(todayModels.prefix(3)
+                        .map { "\($0.family.displayName) \(Formatting.tokens($0.usage.totalTokens))" }
+                        .joined(separator: " · "))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 Text("\(cc.sessionCount) \(cc.sessionCount == 1 ? "session" : "sessions") · all-time ≈ \(Formatting.tokens(cc.total.totalTokens))")
                     .font(.caption2).foregroundStyle(.secondary)
             }

@@ -174,6 +174,25 @@ public enum DashboardMetrics {
         }
     }
 
+    /// Today's per-family split (sorted desc by tokens) from the per-day
+    /// buckets — powers the popover's "which model, today" line.
+    public static func todayModelUsage(
+        _ dailyByModel: [DayModelUsage], now: Date = Date(), calendar: Calendar = .current
+    ) -> [ModelUsage] {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "yyyy-MM-dd"
+        let key = formatter.string(from: now)
+        var totals: [ModelFamily: TokenUsage] = [:]
+        for bucket in dailyByModel where bucket.day == key {
+            totals[bucket.family, default: .zero] += bucket.usage
+        }
+        return totals.map { ModelUsage(family: $0.key, usage: $0.value, estimatedCost: nil) }
+            .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
+    }
+
     /// Average tokens per weekday over the last `weeks` calendar weeks, dividing
     /// by the weekday's OCCURRENCES in the observed window (first data day within
     /// the cutoff → today; missing days inside it count as zero days), so a short

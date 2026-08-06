@@ -119,6 +119,23 @@ enum DemoData {
             projectModel("infra-scripts", .haiku, TokenUsage(cacheReadTokens: 60_000_000, outputTokens: 820_000))
         ]
 
+        // Today's model split (Fable-forward) — powers the popover's per-model line.
+        func slice(_ u: TokenUsage, _ f: Double) -> TokenUsage {
+            TokenUsage(inputTokens: Int(Double(u.inputTokens) * f),
+                       cacheCreationTokens: Int(Double(u.cacheCreationTokens) * f),
+                       cacheReadTokens: Int(Double(u.cacheReadTokens) * f),
+                       outputTokens: Int(Double(u.outputTokens) * f))
+        }
+        let todayKey = formatter.string(from: calendar.startOfDay(for: now))
+        let dailyByModel = [
+            DayModelUsage(day: todayKey, family: .fable, usage: slice(today, 0.52),
+                          estimatedCost: calc.cost(usage: slice(today, 0.52), family: .fable)),
+            DayModelUsage(day: todayKey, family: .opus, usage: slice(today, 0.29),
+                          estimatedCost: calc.cost(usage: slice(today, 0.29), family: .opus)),
+            DayModelUsage(day: todayKey, family: .sonnet, usage: slice(today, 0.19),
+                          estimatedCost: calc.cost(usage: slice(today, 0.19), family: .sonnet))
+        ]
+
         return ClaudeCodeStats(
             total: total,
             totalEstimatedCost: calc.cost(usage: total, family: .opus),
@@ -133,6 +150,7 @@ enum DemoData {
             activeBlock: UsageBlock(start: now.addingTimeInterval(-1 * 3600),
                                     end: now.addingTimeInterval(4 * 3600),
                                     usage: today, estimatedCost: calc.cost(usage: today, family: .opus),
-                                    isActive: true))
+                                    isActive: true),
+            dailyByModel: dailyByModel)
     }
 }
