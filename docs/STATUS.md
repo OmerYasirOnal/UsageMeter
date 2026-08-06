@@ -17,8 +17,9 @@ dashboard data-quality fixes, and a per-model "today" line in the popover
 (Fable/Opus/Sonnet split). 227 tests green, both variants build.
 Release state: VERSION/project.yml at 1.3.0/11. **App Store: version 1.3.0
 created (`cd6e7767…`), new listing metadata + two recaptured 2880×1800
-screenshots uploaded, build 11 `VALID` and attached — `PREPARE_FOR_SUBMISSION`,
-awaiting the submit decision.** GitHub/Homebrew: BLOCKED — the "Developer ID
+screenshots uploaded, build 11 `VALID` and attached, review submission
+`617efaf7…` submitted 2026-08-06 → **`WAITING_FOR_REVIEW`**, auto-release on
+approval.** GitHub/Homebrew: BLOCKED — the "Developer ID
 Application" identity is gone from the login keychain (only Apple's
 intermediate CA remains; ASC API returns 403 "Account Holder only" for cert
 creation). A fresh CSR is at `~/Desktop/UsageMeter-DeveloperID.csr` with its
