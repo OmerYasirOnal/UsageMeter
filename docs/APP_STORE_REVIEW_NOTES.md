@@ -1,10 +1,12 @@
 # App Store — Review Notes & Demo Script
 
 Resubmit-ready assets to reduce App Review friction for the **local-only
-`APPSTORE` build**. **Do not edit the currently in-review 1.0.0 (build 7)
-submission** — pulling it resets the queue and reopens the 2.3.1 metadata-mismatch
-risk. Use this only when preparing a resubmit (after a rejection) or the next
-version.
+`APPSTORE` build**. Use this when preparing a resubmit (after a rejection) or
+the next version. Current state: **1.3.0 (build 11) REJECTED 2026-08-06 under
+4.1(c)** — the fix + resubmit flow is **§4** below (editing the rejected
+version's Subtitle field is expected and safe). Historical rule that still
+holds: never *pull* a submission that is merely `WAITING_FOR_REVIEW` — pulling
+resets the queue and reopens the 2.3.1 metadata-mismatch risk.
 
 The single most likely rejection for this app is **2.1 (a reviewer opens it on a
 Mac with no Claude Code history and sees an empty app)** and **confusion about what
@@ -17,9 +19,9 @@ recording removes the empty-state problem entirely.
 
 ```
 UsageMeter is a menu-bar utility that shows your own Claude Code usage
-(token counts, estimated API-rate value, per-model/per-project breakdowns)
-read from local log files on this Mac. No account, no login, and no network
-sign-in are required for this build.
+(token counts, with per-model and per-project breakdowns) read from local
+log files on this Mac. No account, no login, and no network sign-in are
+required for this build.
 
 HOW TO SEE A POPULATED APP (no real data needed):
 1. Launch the app — its icon appears in the macOS menu bar (top-right). It has
@@ -61,14 +63,15 @@ or a fresh user account for a tidy menu bar.
 Setup (PII-free data):
 - Run the store build with sample data on. Either flip **Settings → "Show sample
   data (preview)"**, or launch with the env var: `USAGEMETER_DEMO=1`.
-- Use the Kiln appearance the listing screenshots use (default).
+- Use the default appearance the listing screenshots use (violet/plum identity).
 - Hide personal menu-bar items / use a clean account so nothing identifying is
   in frame.
 
 Shot list:
 1. **(0–4 s)** Menu bar at rest → click the UsageMeter icon. The popover opens
-   showing the session hero, weekly limit, reset countdown, and today's Claude
-   Code tokens + API value.
+   showing the "Current 5-hour session" hero with its reset countdown and
+   today's Claude Code token count. (No account rows and no dollar figures —
+   the store build compiles out the former; 1.3.0 removed the latter.)
 2. **(4–10 s)** Point out (cursor move) the "Claude Code — Today" and 5-hour
    block rows — the local-log data this build is about.
 3. **(10–18 s)** Click **Open Dashboard**. Show the usage-history chart, the

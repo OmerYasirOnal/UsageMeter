@@ -61,6 +61,6 @@ targets:
         # UsageMeter only uses standard HTTPS (exempt). Declaring this here means
         # App Store Connect won't ask the export-compliance question on each build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-        INFOPLIST_KEY_NSHumanReadableCopyright: "UsageMeter — local, privacy-first Claude usage meter. MIT licensed."
+        INFOPLIST_KEY_NSHumanReadableCopyright: "UsageMeter — local, privacy-first AI usage meter. MIT licensed."
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         ENABLE_HARDENED_RUNTIME: YES

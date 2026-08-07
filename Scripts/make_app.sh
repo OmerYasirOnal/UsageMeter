@@ -87,7 +87,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>  <string>15.0</string>
     <key>LSUIElement</key>             <true/>
     <key>NSHighResolutionCapable</key> <true/>
-    <key>NSHumanReadableCopyright</key><string>UsageMeter — local, privacy-first Claude usage meter.</string>
+    <key>NSHumanReadableCopyright</key><string>UsageMeter — local, privacy-first AI usage meter.</string>
 </dict>
 </plist>
 PLIST
