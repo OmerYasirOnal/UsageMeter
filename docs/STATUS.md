@@ -1,8 +1,25 @@
 # Project Status & Handoff — UsageMeter
 
-_Last updated: 2026-08-06. Read this first when resuming in a new session._
+_Last updated: 2026-08-07. Read this first when resuming in a new session._
 
 ## ⭐ Resume point (where we left off)
+
+### App Store 1.3.0 REJECTED — 4.1(c) Copycats (2026-08-06); fix ready, resubmit pending
+Apple rejected review submission `617efaf7…` (version 1.3.0, build 11) under
+**Guideline 4.1(c) — Design — Copycats**: the **subtitle** ("Private Claude
+usage tracker") contains another developer's product name ("Claude"). Note the
+same subtitle had passed review in 1.0.0→1.2.1 — reviewer-dependent, but the
+rule is real. **Fix (metadata-only, no new build needed):**
+- New subtitle: **`Private AI usage tracker`** (24/30) — `docs/APP_STORE_LISTING.md`
+  updated, with a new hard rule: no third-party brand in the app NAME or
+  SUBTITLE, ever; brand mentions live only in the description/promo text with
+  the disclaimer. Keywords stay trademark-free (no `claude`, no `anthropic`) —
+  the app is knowingly no longer searchable by the brand name.
+- Paste-ready App Review reply + resubmit flow: `docs/APP_STORE_REVIEW_NOTES.md` §4.
+- **Next step (Yasir, in App Store Connect):** edit the 1.3.0 version's
+  Subtitle field to `Private AI usage tracker`, keep build 11 attached, send
+  the §4 reply on the rejection message, resubmit. GitHub v1.3.0 and the
+  Homebrew cask are already live and unaffected.
 
 ### v1.3.0 — UX professionalism release (2026-08-06, in flight)
 The six-workstream UX pass (plan:
@@ -21,7 +38,8 @@ Release state: VERSION/project.yml at 1.3.0/11. **Shipped to all three channels
 Homebrew cask bumped to 1.3.0 (verified with `brew fetch --cask`), and the Mac
 App Store — version 1.3.0 (`cd6e7767…`) with new listing metadata + two
 recaptured 2880×1800 screenshots, build 11 attached, review submission
-`617efaf7…` → **`WAITING_FOR_REVIEW`**, auto-release on approval.
+`617efaf7…` → **REJECTED 2026-08-06 under 4.1(c)** ("Claude" in the subtitle
+— see the resume point above for the fix + resubmit flow).
 
 **Developer ID certificate was re-issued 2026-08-06** (the old identity was
 missing from the login keychain; the ASC API refuses cert creation with

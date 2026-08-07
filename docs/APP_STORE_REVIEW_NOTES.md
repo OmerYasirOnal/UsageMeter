@@ -88,13 +88,45 @@ submission on video encoding specs.
 
 ## 3. Pre-resubmit checklist
 
+- [ ] App **name and subtitle contain no third-party brand** (`Claude`,
+      `Anthropic`, …) — Guideline **4.1(c) Copycats** killed 1.3.0's first
+      submission (2026-08-06) over "Claude" in the subtitle. Brand names live
+      only in the description/promo text, with the disclaimer. See
+      `APP_STORE_LISTING.md`.
 - [ ] Screenshots are **local-only** (Claude Code / Dashboard, no account %). Never
       show session/weekly-account imagery — that is the 2.3.1 trigger that killed
       the original full build.
-- [ ] Keywords contain **no** `anthropic` (or any other company trademark). See
-      `APP_STORE_LISTING.md`.
+- [ ] Keywords contain **no** `anthropic`/`claude` (or any other company trademark).
+      See `APP_STORE_LISTING.md`.
 - [ ] Description carries the "not affiliated with Anthropic" disclaimer.
 - [ ] App Privacy = "Data Not Collected"; `ITSAppUsesNonExemptEncryption = NO`.
 - [ ] Notes for Reviewer (section 1) pasted, video link filled in.
 - [ ] Build is the `APPSTORE` variant (`SWIFT_ACTIVE_COMPILATION_CONDITIONS: APPSTORE`)
       — no `#if !APPSTORE` account/login UI compiled in.
+
+---
+
+## 4. Reply to the 4.1(c) rejection (2026-08-06, submission `617efaf7…`)
+
+Paste-ready reply for the App Store Connect rejection message. Flow: in the
+rejected 1.3.0 version record, change the **Subtitle** to
+`Private AI usage tracker` (the field is editable while the version is in the
+Rejected state), keep **build 11 attached** (metadata-only fix — no new binary
+or version needed), send the reply below, and resubmit.
+
+```
+Thank you for the review.
+
+We have revised the app's subtitle to remove the third-party product name.
+The subtitle is now "Private AI usage tracker" and no longer contains
+"Claude" or any other developer's brand, icon, or product name.
+
+No binary changes were required; the same build (1.3.0, build 11) remains
+attached. The app's description continues to mention Claude only
+descriptively — to explain what the app is compatible with (it reads usage
+statistics from the user's own local log files) — and includes an explicit
+disclaimer that UsageMeter is an independent open-source project, not
+affiliated with or endorsed by Anthropic.
+
+We believe this resolves the Guideline 4.1(c) concern. Thank you.
+```

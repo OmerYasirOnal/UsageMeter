@@ -9,10 +9,18 @@ Metadata rules of thumb: **subtitle, description, and keywords can only change
 with a new version submission**; promotional text is editable any time. Counts
 below were measured exactly — re-count after any edit.
 
+⚠️ **No third-party brand in the app NAME or SUBTITLE — ever.** "Claude" in the
+subtitle got 1.3.0's first submission rejected under **Guideline 4.1(c) —
+Design — Copycats** (2026-08-06, submission `617efaf7…`), even though earlier
+versions had shipped with the same subtitle. Brand names ("Claude",
+"Anthropic") may appear only in the **description / promotional text**, used
+nominatively (to say what the app is compatible with) and backed by the
+not-affiliated disclaimer at the end of the description.
+
 ---
 
 **App Name:** UsageMeter
-**Subtitle** (28/30 chars): `Private Claude usage tracker`
+**Subtitle** (24/30 chars): `Private AI usage tracker`
 **Primary category:** Developer Tools   ·   **Secondary:** Utilities
 **Price:** Free
 **Bundle ID:** `com.omeryasir.usagemeter`
@@ -57,11 +65,15 @@ below were measured exactly — re-count after any edit.
 **Keywords** (99/100 chars):
 `token,cost,code,ai,api,monitor,menu,bar,limit,rate,quota,llm,counter,stats,dashboard,burn,spend,cli`
 
-> ⚠️ Never put **`anthropic`** (or any other company's trademark) in the keywords —
-> using another company's trademark as a keyword is a standard App Review rejection
-> (and was dropped from the live listing for exactly this reason). "Claude" is
-> auto-indexed from the subtitle, so it doesn't spend keyword budget. `cost`/`spend`
-> stay as search terms people actually type; the app answers them with token data.
+> ⚠️ Never put **`anthropic`** or **`claude`** (or any other company's trademark)
+> in the keywords — using another company's trademark as a keyword is a standard
+> App Review rejection (`anthropic` was dropped from the live listing for exactly
+> this reason, and the 4.1(c) rejection above confirms Apple polices the brand
+> everywhere it's indexed). Since the subtitle no longer contains "Claude", the
+> app is **not searchable by the brand name at all** — a consciously accepted
+> trade-off; discoverability rests on `token`/`usage`/`ai`/`monitor`-type terms.
+> `cost`/`spend` stay as search terms people actually type; the app answers them
+> with token data.
 
 **What's New — 1.3.0:**
 > Version 1.3.0 is a big usability release.
