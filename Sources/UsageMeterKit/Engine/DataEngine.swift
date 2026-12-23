@@ -19,6 +19,7 @@ public actor DataEngine {
     private let antigravityClient: any ProviderUsageClient
     private let enableConfigAudit: Bool
     private let enableCodexLocalScan: Bool
+    private let codexDirectoryProvider: @Sendable () -> URL?
     private let statusStore: StatusStore
 
     /// Last good status (Source C), seeded from disk so launch shows it instantly.
@@ -58,6 +59,9 @@ public actor DataEngine {
         antigravityClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .antigravity),
         enableConfigAudit: Bool = false,
         enableCodexLocalScan: Bool = false,
+        codexDirectoryProvider: @escaping @Sendable () -> URL? = {
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)
+        },
         pricing: Pricing = .loadFromMainBundle(),
         calendar: Calendar = .current,
         claudeCodeSource: ClaudeCodeSource? = nil
@@ -70,6 +74,7 @@ public actor DataEngine {
         self.antigravityClient = antigravityClient
         self.enableConfigAudit = enableConfigAudit
         self.enableCodexLocalScan = enableCodexLocalScan
+        self.codexDirectoryProvider = codexDirectoryProvider
         self.claudeCode = claudeCodeSource
             ?? LocalClaudeCodeSource(store: recordStore, pricing: pricing, calendar: calendar)
         self.lastStatus = statusStore.load()
@@ -178,13 +183,13 @@ public actor DataEngine {
         return usage
     }
 
-    /// Refresh local Codex session stats (at most every 2 minutes; disabled in App Store build).
+    /// Refresh local Codex session stats (at most every 2 minutes).
     public func refreshCodexLocal(now: Date = Date()) -> ProviderLocalStats? {
-        guard enableCodexLocalScan else { return nil }
+        guard enableCodexLocalScan, let codexDir = codexDirectoryProvider() else { return nil }
         if let last = lastCodexLocalScanAt, now.timeIntervalSince(last) < Self.codexLocalFloor {
             return lastCodexLocal
         }
-        let stats = CodexLocalUsageScanner.scan(now: now)
+        let stats = CodexLocalUsageScanner.scan(codexDir: codexDir, now: now)
         lastCodexLocal = stats
         lastCodexLocalScanAt = now
         return stats

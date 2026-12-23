@@ -13,8 +13,13 @@ enum ClaudeFolderAccess {
     private static let bookmarkKey = "access.claudeFolderBookmark.v1"
     private static let extraBookmarksKey = "access.extraFolderBookmarks.v1"
 
+    /// Thread-safe active URL mirror readable from `DataEngine`.
+    nonisolated static let activeURLBox = FolderGrantBox()
+
     /// The granted `~/.claude` URL with its security scope currently open (or nil).
-    private(set) static var activeURL: URL?
+    private(set) static var activeURL: URL? {
+        didSet { activeURLBox.set(activeURL) }
+    }
 
     static var isGranted: Bool { activeURL != nil }
 

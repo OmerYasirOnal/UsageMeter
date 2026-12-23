@@ -101,6 +101,7 @@ private struct DataSettingsTab: View {
     @State private var rootsText = ""
     @FocusState private var rootsFocused: Bool
     @State private var folderGranted = ClaudeFolderAccess.isGranted
+    @State private var codexFolderGranted = CodexFolderAccess.isGranted
 
     var body: some View {
         Form {
@@ -154,6 +155,28 @@ private struct DataSettingsTab: View {
                 #endif
             }
 
+            #if APPSTORE
+            Section("Codex / ChatGPT logs (optional)") {
+                HStack {
+                    if codexFolderGranted {
+                        Label(CodexFolderAccess.grantedPathDisplay ?? "Folder access granted",
+                              systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Theme.ok).font(.caption)
+                        Button("Change…") {
+                            Task { await model.changeCodexFolderAccess(); codexFolderGranted = CodexFolderAccess.isGranted }
+                        }
+                    } else {
+                        Button("Grant Access to ~/.codex…") {
+                            Task { await model.grantCodexFolderAccess(); codexFolderGranted = CodexFolderAccess.isGranted }
+                        }
+                    }
+                    Spacer()
+                }
+                Text("Reads local Codex session logs (`rate_limits` and model token counts only) — no Keychain, no network, never messages.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            #endif
+
             Section("Refresh") {
                 Stepper(value: $model.settings.refreshIntervalMinutes, in: 1...60, step: 1) {
                     Text("Every \(Int(model.settings.refreshIntervalMinutes)) min")
@@ -175,6 +198,7 @@ private struct DataSettingsTab: View {
             // Returning to the tab must reflect a grant made elsewhere (popover
             // CTA, welcome window) — the seed at init happens only once.
             folderGranted = ClaudeFolderAccess.isGranted
+            codexFolderGranted = CodexFolderAccess.isGranted
         }
         .onDisappear { commitRoots() }   // leaving the tab commits, like focus loss
     }
@@ -350,9 +374,9 @@ private struct AccountSettingsTab: View {
             providerSection(
                 title: "Claude (claude.ai / Claude Code)",
                 provider: .claude,
-                connected: model.hasLocalClaudeOAuth || model.snapshot.account?.hasAnyMetric == true,
-                connectedLabel: "Connected via local OAuth",
-                description: "Opens your own default browser (Chrome/Safari) via `claude auth login`. Reads only usage percentages and reset times — never conversations."
+                connected: model.hasLocalClaudeLimits || model.snapshot.account?.hasAnyMetric == true,
+                connectedLabel: "Connected via ~/.claude",
+                description: "Reads local limits from `~/.claude/.statusline-limits.json` with zero Keychain prompts. Sign In in Browser opens your default browser via `claude auth login`."
             )
 
             providerSection(

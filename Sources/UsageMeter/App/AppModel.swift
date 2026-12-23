@@ -28,6 +28,20 @@ final class AppModel: ObservableObject {
         didSet { applySettings(previous: oldValue) }
     }
 
+    /// Whether Claude's local limits file (`~/.claude/.statusline-limits.json`) exists.
+    var hasLocalClaudeLimits: Bool {
+        if let dir = ClaudeFolderAccess.activeURL {
+            return FileManager.default.fileExists(atPath: dir.appendingPathComponent(".statusline-limits.json").path)
+        }
+        #if APPSTORE
+        return false
+        #else
+        let home = ClaudeFolderAccess.realHomeDirectory
+        return FileManager.default.fileExists(
+            atPath: home.appendingPathComponent(".claude/.statusline-limits.json").path
+        )
+        #endif
+    }
     #if !APPSTORE
     /// Provider currently undergoing default-browser OAuth login, if any.
     @Published private(set) var signingInProvider: AIProvider?
@@ -35,10 +49,12 @@ final class AppModel: ObservableObject {
     @Published var authNotice: String?
     /// Whether the local `agy` CLI binary is installed on this Mac.
     var isAntigravityCLIInstalled: Bool { AntigravityCLIRunner.resolveBinaryPath() != nil }
-    /// Whether Claude Code's local Keychain OAuth session is present (zero-login).
-    var hasLocalClaudeOAuth: Bool { ClaudeKeychainTokenProvider.hasCredentials() }
-    /// Whether Codex CLI's local OAuth file (`~/.codex/auth.json`) is present (zero-login).
-    var hasLocalCodexAuth: Bool { CodexLocalAuthProvider.hasLocalAuth() }
+    /// Whether Codex CLI's local OAuth file (`~/.codex/auth.json`) is present (zero-Keychain).
+    var hasLocalCodexAuth: Bool {
+        let dir = CodexFolderAccess.activeURL
+            ?? ClaudeFolderAccess.realHomeDirectory.appendingPathComponent(".codex", isDirectory: true)
+        return CodexLocalAuthProvider.hasLocalAuth(in: dir)
+    }
     #endif
 
     private let engine: DataEngine
@@ -60,32 +76,52 @@ final class AppModel: ObservableObject {
 
     init() {
         ClaudeFolderAccess.restore()   // sandbox: reopen a previously-granted ~/.claude
+        CodexFolderAccess.restore()    // sandbox: reopen a previously-granted ~/.codex
         let loaded = AppSettings.load()
+        let realHome = ClaudeFolderAccess.realHomeDirectory
 
         #if APPSTORE
-        // Local-only App Store build: no claude.ai / ChatGPT login or external CLI
-        // (Source B + C only). Clean App Review, "100% private, no account needed".
-        let accountClient: any AccountUsageClient = LocalOnlyAccountUsageClient()
-        let chatGPTClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .chatgpt)
+        // Mac App Store sandboxed build: zero Keychain prompts and zero unofficial
+        // network endpoints. Reads only user-granted local folders (~/.claude, ~/.codex).
+        let claudeDirProvider: @Sendable () -> URL? = {
+            ClaudeFolderAccess.activeURLBox.get()
+        }
+        let codexDirProvider: @Sendable () -> URL? = {
+            CodexFolderAccess.activeURLBox.get()
+        }
+        let accountClient: any AccountUsageClient = LocalClaudeLimitsClient(claudeDirectory: claudeDirProvider)
+        let chatGPTClient: any ProviderUsageClient = CodexOAuthChatGPTClient(
+            authProvider: CodexLocalAuthProvider(directoryProvider: codexDirProvider, allowNetworkCredentials: false)
+        )
         let antigravityClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .antigravity)
+        let enableConfigAudit = false
         #else
-        // Zero-WebKit local OAuth clients backed by the user's system browser sessions.
-        let accountClient = ClaudeOAuthUsageClient(tokenProvider: ClaudeKeychainTokenProvider())
-        let chatGPTClient = CodexOAuthChatGPTClient(authProvider: CodexLocalAuthProvider())
-        let antigravityClient = LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
-        #endif
-        #if APPSTORE
-        let enableLocalExtras = false
-        #else
-        let enableLocalExtras = true
+        // Direct build: zero Keychain prompts. Claude limits come from the local
+        // `.statusline-limits.json` file; ChatGPT uses plain-file `~/.codex/auth.json`
+        // (with local session fallback); AGY uses `agy usage --json`.
+        let claudeDirProvider: @Sendable () -> URL? = {
+            ClaudeFolderAccess.activeURLBox.get()
+                ?? realHome.appendingPathComponent(".claude", isDirectory: true)
+        }
+        let codexDirProvider: @Sendable () -> URL? = {
+            CodexFolderAccess.activeURLBox.get()
+                ?? realHome.appendingPathComponent(".codex", isDirectory: true)
+        }
+        let accountClient: any AccountUsageClient = LocalClaudeLimitsClient(claudeDirectory: claudeDirProvider)
+        let chatGPTClient: any ProviderUsageClient = CodexOAuthChatGPTClient(
+            authProvider: CodexLocalAuthProvider(directoryProvider: codexDirProvider, allowNetworkCredentials: true)
+        )
+        let antigravityClient: any ProviderUsageClient = LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
+        let enableConfigAudit = true
         #endif
         self.engine = DataEngine(
             configuration: Self.mergedConfig(for: loaded),
             accountClient: accountClient,
             chatGPTClient: chatGPTClient,
             antigravityClient: antigravityClient,
-            enableConfigAudit: enableLocalExtras,
-            enableCodexLocalScan: enableLocalExtras
+            enableConfigAudit: enableConfigAudit,
+            enableCodexLocalScan: true,
+            codexDirectoryProvider: codexDirProvider
         )
 
         var initial = loaded
@@ -285,6 +321,29 @@ final class AppModel: ObservableObject {
         ClaudeFolderAccess.revoke()
         await engine.updateConfiguration(Self.mergedConfig(for: settings))
         await grantClaudeFolderAccess()
+    }
+
+    /// Prompt for sandbox access to `~/.codex`, then clear cache and refresh.
+    func grantCodexFolderAccess() async {
+        switch CodexFolderAccess.requestAccess() {
+        case .granted:
+            await engine.clearChatGPTCache()
+            await refresh()
+        case .cancelled:
+            break
+        case .failed(let reason):
+            let alert = NSAlert()
+            alert.messageText = "Couldn't save Codex folder access"
+            alert.informativeText = reason
+            alert.alertStyle = .warning
+            alert.runModal()
+        }
+    }
+
+    func changeCodexFolderAccess() async {
+        CodexFolderAccess.revoke()
+        await engine.clearChatGPTCache()
+        await grantCodexFolderAccess()
     }
 
     /// Engine roots = the security-scoped grant (if any) + the user's configured /

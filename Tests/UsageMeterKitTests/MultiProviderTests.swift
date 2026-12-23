@@ -394,4 +394,33 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertEqual(stats?.byExactModel[0].usage.cacheReadTokens, 600)
         XCTAssertEqual(stats?.byExactModel[1].displayName, "GPT-6 Luna")
     }
+
+    // MARK: - LocalClaudeLimitsClient (zero Keychain)
+
+    func testLocalClaudeLimitsClientDecodesStatuslineFile() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let json = """
+        {"five_hour":{"used_percentage":23.5,"resets_at":1798000000},"seven_day":{"used_percentage":59,"resets_at":1798012800}}
+        """
+        try json.write(to: tmp.appendingPathComponent(".statusline-limits.json"), atomically: true, encoding: .utf8)
+
+        let client = LocalClaudeLimitsClient(claudeDirectory: { tmp })
+        let available = await client.isAuthenticated
+        XCTAssertTrue(available)
+        let usage = try await client.currentUsage()
+        XCTAssertEqual(usage?.session?.displayPercent, 24)
+        XCTAssertEqual(usage?.session?.resetsAt, Date(timeIntervalSince1970: 1_798_000_000))
+        XCTAssertEqual(usage?.weekly?.displayPercent, 59)
+        XCTAssertEqual(usage?.weekly?.resetsAt, Date(timeIntervalSince1970: 1_798_012_800))
+    }
+
+    func testLocalClaudeLimitsClientReturnsNilWhenMissing() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let client = LocalClaudeLimitsClient(claudeDirectory: { tmp })
+        let available = await client.isAuthenticated
+        XCTAssertFalse(available)
+        let usage = try await client.currentUsage()
+        XCTAssertNil(usage)
+    }
 }

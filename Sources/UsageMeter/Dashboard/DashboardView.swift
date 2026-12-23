@@ -41,7 +41,7 @@ private enum ProviderScope: String, CaseIterable, Identifiable {
 
     static var availableCases: [ProviderScope] {
         #if APPSTORE
-        [.claude]
+        [.all, .claude, .chatgpt]
         #else
         allCases
         #endif

@@ -37,6 +37,13 @@ struct MenuBarContentView: View {
                     claudeProviderCard
                     chatGPTProviderCard
                     antigravityProviderCard
+                    #else
+                    if let account = model.snapshot.account, account.hasAnyMetric {
+                        localAccountCard(account)
+                    }
+                    if let chatGPT = model.snapshot.chatGPT, chatGPT.hasAnyMetric {
+                        localChatGPTCard(chatGPT)
+                    }
                     #endif
 
                     // When there is no Claude account session metric, show the local
@@ -255,7 +262,7 @@ struct MenuBarContentView: View {
                 statusIncidentRow
                 browserAuthAction(
                     for: .claude,
-                    connected: model.hasLocalClaudeOAuth || model.snapshot.account?.hasAnyMetric == true
+                    connected: model.hasLocalClaudeLimits || model.snapshot.account?.hasAnyMetric == true
                 )
             }
         }) {
@@ -473,6 +480,62 @@ struct MenuBarContentView: View {
             EmptyView()
         }
     }
+
+    #if APPSTORE
+    private func localAccountCard(_ account: AccountUsage) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                BreathingDot(color: Theme.providerColor(.claude), size: 7, active: true)
+                SectionLabel(text: "Claude")
+                Spacer()
+            }
+            if let session = account.session {
+                localMetricRow("Session", provider: .claude, metric: session)
+            }
+            if let weekly = account.weekly {
+                localMetricRow("Weekly", provider: .claude, metric: weekly)
+            }
+        }
+        .padding(11)
+        .background(Color(nsColor: .quaternarySystemFill),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    private func localChatGPTCard(_ chatGPT: ProviderUsage) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                BreathingDot(color: Theme.providerColor(.chatgpt), size: 7, active: true)
+                SectionLabel(text: "ChatGPT")
+                if let plan = chatGPT.planLabel {
+                    Text(plan).font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
+                }
+                Spacer()
+            }
+            ForEach(chatGPT.metrics) { item in
+                localMetricRow(item.label, provider: .chatgpt, metric: item.metric)
+            }
+        }
+        .padding(11)
+        .background(Color(nsColor: .quaternarySystemFill),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    private func localMetricRow(_ title: String, provider: AIProvider, metric: UsageMetric) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let reset = Formatting.resetDescription(to: metric.resetsAt) {
+                    Text("resets \(reset)").font(.caption2).foregroundStyle(.tertiary)
+                }
+                Text("\(metric.displayPercent)%")
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(Theme.numeralColor(metric.percent))
+            }
+            UsageBar(percent: metric.percent, color: Theme.providerColor(provider), height: 5)
+        }
+    }
+    #endif
 
     // MARK: - Local Token Summary (Claude Code + Codex)
 

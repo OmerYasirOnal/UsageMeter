@@ -88,6 +88,21 @@ struct MenuBarLabel: View {
         ]
         return MenuBarGaugeRenderer.render(segments: segments)
         #else
+        let claudePercent = model.snapshot.account?.session?.percent
+            ?? model.snapshot.account?.weekly?.percent
+        let chatGPTPercent = model.snapshot.chatGPT?.metrics.first?.metric.percent
+        if let chatGPTPercent {
+            let claudeFraction: Double? = claudePercent.map { GaugeGeometry.fillFraction(percent: $0) }
+                ?? model.snapshot.claudeCode.activeBlock.map {
+                    GaugeGeometry.blockFraction(start: $0.start, end: $0.end, now: now)
+                }
+            return MenuBarGaugeRenderer.render(segments: [
+                .init(fraction: claudeFraction,
+                      color: NSColor(Theme.providerColor(.claude))),
+                .init(fraction: GaugeGeometry.fillFraction(percent: chatGPTPercent),
+                      color: NSColor(Theme.providerColor(.chatgpt)))
+            ])
+        }
         if let sessionPercent {
             return MenuBarGaugeRenderer.render(
                 fraction: GaugeGeometry.fillFraction(percent: sessionPercent),

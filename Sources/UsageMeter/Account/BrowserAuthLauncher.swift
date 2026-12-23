@@ -68,7 +68,7 @@ enum BrowserAuthLauncher {
 
     static func signIn(provider: AIProvider) async -> Result<Void, BrowserAuthError> {
         guard let binary = binaryPath(for: provider) else {
-            await MainActor.run {
+            _ = await MainActor.run {
                 NSWorkspace.shared.open(fallbackURL(for: provider))
             }
             return .failure(.cliNotInstalled(provider))

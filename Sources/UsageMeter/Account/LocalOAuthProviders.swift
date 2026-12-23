@@ -1,60 +1,41 @@
-#if !APPSTORE
 import Foundation
-import Security
 import UsageMeterKit
 
-/// Reads Claude Code's OAuth access token from the macOS Login Keychain
-/// (`Claude Code-credentials`). Kept strictly in memory for the usage request.
-struct ClaudeKeychainTokenProvider: ClaudeOAuthTokenProviding {
-    private static let serviceName = "Claude Code-credentials"
-
-    func accessToken() async -> String? {
-        Self.readTokenSync()
-    }
-
-    static func hasCredentials() -> Bool {
-        readTokenSync() != nil
-    }
-
-    private static func readTokenSync() -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: serviceName,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess,
-              let data = result as? Data,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let oauth = json["claudeAiOauth"] as? [String: Any],
-              let token = oauth["accessToken"] as? String,
-              !token.isEmpty else {
-            return nil
-        }
-        return token
-    }
-}
-
-/// Reads Codex CLI's local OAuth credentials (`~/.codex/auth.json`) for live
-/// `chatgpt.com/backend-api/wham/usage` queries, with an offline fallback to the
-/// latest `rate_limits` event in `~/.codex/sessions`.
+/// Reads Codex CLI's local session logs (`rate_limits` events) — and in the
+/// non-App-Store build optionally its plain-file OAuth token (`~/.codex/auth.json`)
+/// for live `wham/usage` queries.
 ///
-/// Privacy hard rule: never reads prompts or assistant text — only `rate_limits`
-/// numbers and reset timestamps.
+/// Zero macOS Keychain access anywhere. Privacy hard rule: never reads prompts
+/// or assistant text — only `rate_limits` numbers and reset timestamps.
 struct CodexLocalAuthProvider: CodexAuthProviding {
-    private let codexDir: URL
+    private let directoryProvider: @Sendable () -> URL?
+    private let allowNetworkCredentials: Bool
 
-    init(codexDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)) {
-        self.codexDir = codexDir
+    init(
+        directoryProvider: @escaping @Sendable () -> URL?,
+        allowNetworkCredentials: Bool
+    ) {
+        self.directoryProvider = directoryProvider
+        self.allowNetworkCredentials = allowNetworkCredentials
     }
 
-    static func hasLocalAuth(codexDir: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)) -> Bool {
-        FileManager.default.fileExists(atPath: codexDir.appendingPathComponent("auth.json").path)
+    static func hasLocalAuth(in codexDir: URL?) -> Bool {
+        #if APPSTORE
+        return false
+        #else
+        guard let codexDir else { return false }
+        return FileManager.default.fileExists(atPath: codexDir.appendingPathComponent("auth.json").path)
+        #endif
     }
 
     func credentials() async -> CodexAuthCredentials? {
+        #if APPSTORE
+        return nil
+        #else
+        guard allowNetworkCredentials,
+              let codexDir = directoryProvider() else {
+            return nil
+        }
         let authURL = codexDir.appendingPathComponent("auth.json", isDirectory: false)
         guard let data = try? Data(contentsOf: authURL),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -65,16 +46,20 @@ struct CodexLocalAuthProvider: CodexAuthProviding {
         }
         let accountID = tokens["account_id"] as? String
         return CodexAuthCredentials(accessToken: accessToken, accountID: accountID)
+        #endif
     }
 
     func fallbackSessionUsage() async -> ProviderUsage? {
-        Self.scanFallbackSessionUsage(codexDir: codexDir)
+        guard let codexDir = directoryProvider() else { return nil }
+        return Self.scanFallbackSessionUsage(codexDir: codexDir)
     }
 
     private static func scanFallbackSessionUsage(codexDir: URL) -> ProviderUsage? {
-        let sessionsDir = codexDir.appendingPathComponent("sessions", isDirectory: true)
+        let base = codexDir.lastPathComponent == "sessions"
+            ? codexDir
+            : codexDir.appendingPathComponent("sessions", isDirectory: true)
         guard let enumerator = FileManager.default.enumerator(
-            at: sessionsDir,
+            at: base,
             includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
             options: [.skipsHiddenFiles]
         ) else {
@@ -126,4 +111,3 @@ struct CodexLocalAuthProvider: CodexAuthProviding {
         return lastUsage
     }
 }
-#endif
