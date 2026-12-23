@@ -42,25 +42,23 @@ targets:
       base:
         PRODUCT_NAME: UsageMeter
         PRODUCT_BUNDLE_IDENTIFIER: com.omeryasir.usagemeter
-        MARKETING_VERSION: "1.3.0"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "12"
         SWIFT_VERSION: "6.0"
         CODE_SIGN_ENTITLEMENTS: UsageMeter.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: "9X8FDSW5D8"   # Ömer Yasir Önal (Apple Distribution / App Store team)
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Option A (chosen for the App Store): LOCAL-ONLY build (Sources B + C only).
-        # Defining APPSTORE #if-compiles-OUT the claude.ai account (Source A): the
-        # WKWebView login, cookie capture, and the unofficial-usage-endpoint replay.
-        # This is the App-Store-approvable variant (avoids the 5.2.2 / 2.3.1 / ToS
-        # rejections that shipping the full account build would trigger).
+        # APPSTORE leaves out everything the sandbox or App Review rules out: running
+        # the providers' command-line tools, the optional live ChatGPT query, and
+        # the status line setup. The store build only reads folders the user grants.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APPSTORE"
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         # UsageMeter only uses standard HTTPS (exempt). Declaring this here means
         # App Store Connect won't ask the export-compliance question on each build.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-        INFOPLIST_KEY_NSHumanReadableCopyright: "UsageMeter — local, privacy-first Claude usage meter. MIT licensed."
+        INFOPLIST_KEY_NSHumanReadableCopyright: "UsageMeter: local, privacy-first AI usage meter. MIT licensed."
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         ENABLE_HARDENED_RUNTIME: YES

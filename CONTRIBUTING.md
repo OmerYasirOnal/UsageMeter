@@ -5,13 +5,11 @@ SwiftUI, SwiftPM, no Xcode project file).
 
 ## Ground rules
 
-1. **Privacy is a hard rule.** Never read or persist conversation/message content.
-   Source B reads only `type`, `isSidechain`, `requestId`/`uuid`, `timestamp`,
-   `message.model`, and `message.usage.*`. Source A reads only usage numbers, reset
-   times, and the user's own spend. The login capture must only ever touch
-   usage-shaped, first-party responses.
-2. **Keep the three sources decoupled** (behind `ClaudeCodeSource`, `StatusClient`,
-   `AccountUsageClient`). The app must stay useful with any subset available.
+1. **Privacy is a hard rule.** Never keep or show message content. The fields each
+   reader may use are listed in [`CLAUDE.md`](CLAUDE.md).
+2. **Keep the sources independent** and behind their protocols (`ClaudeCodeSource`,
+   `AccountUsageClient`, `ProviderUsageClient`, `StatusClient`). The app must stay useful
+   with any subset.
 3. **Decode defensively** — no force-unwraps on decoded JSON; handle not-logged-in,
    endpoint-changed, offline, and malformed input as graceful states.
 
@@ -29,13 +27,13 @@ make app     # assemble UsageMeter.app
   fixtures/mocks — no live network or real user data.
 - Match the surrounding code style; the design system lives in `Theme.swift`.
 
-## Source-A note
+## Credentials
 
-The claude.ai usage endpoint is unofficial and undocumented (a ToS grey area). Keep
-all of it isolated behind `AccountUsageClient` / `AccountUsageDecoder` so changes are
-contained to one place.
+Don't add code that reads or sends a provider's credentials. The one exception, the
+opt-in live ChatGPT query, stays in `Sources/UsageMeter/Providers/LiveChatGPTLimits.swift`
+and out of the App Store build.
 
 ## Reporting issues
 
 Please include macOS version, how you installed the app, and steps to reproduce.
-Never paste conversation content or session cookies into issues.
+Never paste conversation content, log files, or tokens into issues.

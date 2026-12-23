@@ -26,15 +26,12 @@ final class UsageNotifier {
     }
 
     /// Evaluate the latest snapshot data and fire any due notifications.
-    /// Account metrics need Source A; the daily-budget alert works from local
-    /// Source-B data alone (incl. the local-only App Store build).
+    /// The daily-budget alert works from local logs alone.
     /// Only advances de-dup state when delivery is actually possible (bundled +
     /// authorized), so thresholds aren't silently "used up" before we can notify.
     /// Permission is requested just-in-time — the first moment an alert is
     /// actually due, never at launch — so the system dialog appears in context.
-    func evaluate(_ account: AccountUsage?,
-                  chatGPT: ProviderUsage? = nil,
-                  antigravity: ProviderUsage? = nil,
+    func evaluate(_ limits: [ProviderUsage],
                   todayTokens: Int,
                   dailyBudgetTokens: Int,
                   enabled: Bool,
@@ -46,23 +43,7 @@ final class UsageNotifier {
         authorized = (status == .authorized || status == .provisional)
         var nextStates = states
         var toFire: [UsageAlert] = []
-        if let account {
-            let metrics: [(String, UsageMetric?)] = [
-                ("Session", account.session),
-                ("Weekly", account.weekly),
-                ("Weekly Opus", account.weeklyOpus),
-                ("Weekly Fable", account.weeklyFable)
-            ]
-            for (name, metric) in metrics {
-                guard let metric else { continue }
-                let result = NotificationPolicy.evaluate(
-                    metricName: name, percent: metric.percent, resetsAt: metric.resetsAt,
-                    now: now, prior: states[name])
-                nextStates[name] = result.state
-                toFire.append(contentsOf: result.alerts)
-            }
-        }
-        for provider in [chatGPT, antigravity].compactMap({ $0 }) {
+        for provider in limits {
             for item in provider.metrics {
                 let name = "\(provider.provider.displayName) \(item.label)"
                 let result = NotificationPolicy.evaluate(
@@ -105,12 +86,6 @@ final class UsageNotifier {
     private static func dayKey(for date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
-    }
-
-    /// Clear remembered state (e.g. on logout) so a fresh login re-alerts cleanly.
-    func reset() {
-        states = [:]
-        save()
     }
 
     // MARK: - Private

@@ -16,10 +16,8 @@ struct SettingsView: View {
                 .tabItem { Label("Data", systemImage: "folder") }
             NotificationSettingsTab()
                 .tabItem { Label("Notifications", systemImage: "bell.badge") }
-            #if !APPSTORE
             AccountSettingsTab()
                 .tabItem { Label("Accounts", systemImage: "person.crop.circle") }
-            #endif
             AboutSettingsTab()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
@@ -42,28 +40,29 @@ private struct GeneralSettingsTab: View {
                     ForEach(AppAppearance.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text("Applies everywhere — popover, dashboard, and this window.")
+                Text("Applies to the popover, dashboard, and this window.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Menu bar") {
                 Picker("Next to icon", selection: $model.settings.menuBarReadout) {
-                    ForEach(MenuBarReadout.availableCases, id: \.self) { mode in
+                    ForEach(MenuBarReadout.allCases.filter {
+                        $0 == model.settings.menuBarReadout || MenuBarReadout.availableCases(for: model.visibleProviders).contains($0)
+                    }, id: \.self) { mode in
                         Text(mode.label).tag(mode)
                     }
                 }
-                #if !APPSTORE
-                Text("The ring shows all three providers at once (violet: Claude, green: ChatGPT, blue: AGY).")
+                Text("The ring has one arc per account shown, filled to its highest limit. With no limits it shows how much of the 5-hour block has passed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                #endif
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {
                 Toggle("Launch at login", isOn: $model.settings.launchAtLogin)
                     .disabled(!LaunchAtLogin.isAvailable)
                 if !LaunchAtLogin.isAvailable {
-                    Text("Launch at login requires the bundled app (build with `make app`).")
+                    Text("Available in the installed app.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if LaunchAtLogin.requiresApproval {
@@ -150,7 +149,7 @@ private struct DataSettingsTab: View {
                     }
                     Spacer()
                 }
-                Text("UsageMeter needs one-time permission to read your Claude folder (token counts only — never messages).")
+                Text("UsageMeter needs one-time permission to read your Claude folder (token counts only, never messages).")
                     .font(.caption2).foregroundStyle(.secondary)
                 #endif
             }
@@ -172,7 +171,7 @@ private struct DataSettingsTab: View {
                     }
                     Spacer()
                 }
-                Text("Reads local Codex session logs (`rate_limits` and model token counts only) — no Keychain, no network, never messages.")
+                Text("Reads local Codex session logs (`rate_limits` and model token counts only). No Keychain, no network, never messages.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             #endif
@@ -181,15 +180,9 @@ private struct DataSettingsTab: View {
                 Stepper(value: $model.settings.refreshIntervalMinutes, in: 1...60, step: 1) {
                     Text("Every \(Int(model.settings.refreshIntervalMinutes)) min")
                 }
-                #if APPSTORE
-                Text("Claude's service status refreshes on its own schedule as well; the popover also refreshes when opened.")
+                Text("More often when a limit is close, less often when usage is low. The popover also refreshes when opened.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                #else
-                Text("Account usage and Claude's service status refresh on their own schedule as well; the popover also refreshes when opened.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
             }
         }
         .formStyle(.grouped)
@@ -227,7 +220,11 @@ private struct DataSettingsTab: View {
             // access to these folders across relaunches — the panel's own grant
             // dies with the process.
             panel.urls.forEach { ClaudeFolderAccess.rememberExtraFolder($0) }
-            var lines = rootsText.isEmpty ? [] : rootsText.components(separatedBy: "\n")
+            // An empty list means "the defaults": spell them out so the new folder
+            // is added to them instead of replacing them.
+            var lines = rootsText.isEmpty
+                ? ProjectScanner.defaultRoots().map(\.path)
+                : rootsText.components(separatedBy: "\n")
             lines.append(contentsOf: panel.urls.map { $0.path })
             rootsText = lines.joined(separator: "\n")
             commitRoots()
@@ -265,15 +262,9 @@ private struct NotificationSettingsTab: View {
                             .controlSize(.small)
                     }
                 }
-                #if APPSTORE
-                Text("Notifies you when today's Claude Code tokens cross your daily budget. (Requires notification permission.)")
+                Text("At 75% and 90% of each limit shown, when your pace would reach a limit before it resets, and when today's Claude Code tokens cross your daily budget.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                #else
-                Text("Notifies you at 75% and 90% of your session and weekly limits, when your current pace would hit a limit before it resets, and when today's Claude Code tokens cross your daily budget. (Account alerts require signing in; all alerts require notification permission.)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
             }
 
             Section("Daily budget") {
@@ -351,104 +342,85 @@ private struct NotificationSettingsTab: View {
     }
 }
 
-// MARK: - Account (Source A) — compiled out of the local-only App Store build.
+// MARK: - Accounts
 
-#if !APPSTORE
 private struct AccountSettingsTab: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
         Form {
-            if let notice = model.authNotice {
+            if model.providerNotice != nil { Section { ProviderNoticeView() } }
+            ForEach(AppModel.supportedProviders) { provider in
                 Section {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "info.circle.fill").foregroundStyle(Theme.accent)
-                        Text(notice).font(.caption)
-                        Spacer()
-                        Button("Dismiss") { model.authNotice = nil }
-                            .controlSize(.small)
+                    Toggle(isOn: visibility(of: provider)) {
+                        Label {
+                            Text("Show \(provider.displayName)")
+                        } icon: {
+                            Circle().fill(Theme.providerColor(provider)).frame(width: 9, height: 9)
+                        }
                     }
+                    if model.isVisible(provider) { details(provider) }
                 }
             }
-
-            providerSection(
-                title: "Claude (claude.ai / Claude Code)",
-                provider: .claude,
-                connected: model.hasLocalClaudeLimits || model.snapshot.account?.hasAnyMetric == true,
-                connectedLabel: "Connected via ~/.claude",
-                description: "Reads local limits from `~/.claude/.statusline-limits.json` with zero Keychain prompts. Sign In in Browser opens your default browser via `claude auth login`."
-            )
-
-            providerSection(
-                title: "ChatGPT (Codex CLI)",
-                provider: .chatgpt,
-                connected: model.hasLocalCodexAuth || model.snapshot.chatGPT?.hasAnyMetric == true,
-                connectedLabel: "Connected via Codex CLI",
-                description: "Opens your own default browser via `codex login`. Reads only 5-hour and weekly usage limits — never conversations."
-            )
-
-            providerSection(
-                title: "AGY (Antigravity)",
-                provider: .antigravity,
-                connected: model.snapshot.antigravity?.hasAnyMetric == true,
-                connectedLabel: model.isAntigravityCLIInstalled ? "Connected via AGY CLI" : "Connected",
-                description: "Opens your own default browser via `agy login` and reads quotas via `agy usage --json`. Zero embedded WebViews."
-            )
         }
         .formStyle(.grouped)
     }
 
-    private func providerSection(
-        title: String,
-        provider: AIProvider,
-        connected: Bool,
-        connectedLabel: String,
-        description: String
-    ) -> some View {
-        Section(title) {
-            HStack(spacing: 8) {
-                if connected {
-                    Label(connectedLabel, systemImage: "checkmark.seal.fill")
-                        .foregroundStyle(Theme.ok)
-                    Spacer()
-                    Button("Refresh") { Task { await model.refresh() } }
-                    Button("Sign Out") { Task { await model.signOut(provider) } }
-                        .disabled(model.signingInProvider != nil)
-                } else {
-                    Label("Not signed in", systemImage: "lock.open")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button {
-                        Task { await model.signInInBrowser(provider) }
-                    } label: {
-                        if model.signingInProvider == provider {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text("Opening Browser…")
-                            }
-                        } else {
-                            Text("Sign In in Browser")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
-                    .disabled(model.signingInProvider != nil)
+    private func visibility(of provider: AIProvider) -> Binding<Bool> {
+        Binding(get: { model.isVisible(provider) },
+                set: { model.settings.providerVisibility[provider] = $0 })
+    }
+
+    @ViewBuilder
+    private func details(_ provider: AIProvider) -> some View {
+        if case .live(let usage) = model.state(of: provider) {
+            LabeledContent("Limits") {
+                HStack(spacing: 8) {
+                    ReadingAge(date: usage.fetchedAt)
+                    Label("Receiving", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok)
                 }
             }
-            Text(description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        } else {
+            ProviderSetupView(provider: provider)
+        }
+        Text(source(of: provider))
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        #if !APPSTORE
+        if provider == .claude, model.tools.bridge == .installed {
+            Button("Disconnect Claude Code") { Task { await model.setClaudeConnected(false) } }
+        }
+        if provider == .chatgpt {
+            Toggle("Ask ChatGPT for live limits", isOn: $model.settings.liveChatGPTLimits)
+            Text("Off by default. When on, UsageMeter uses the sign-in Codex saved on this Mac to ask chatgpt.com for your usage percentages. This is an unofficial address that may stop working, and OpenAI's terms may not allow it.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        #endif
+    }
+
+    private func source(of provider: AIProvider) -> String {
+        switch provider {
+        case .claude:
+            #if APPSTORE
+            return "Tokens come from Claude Code's session logs on this Mac."
+            #else
+            return "Limits come from Claude Code's status line and tokens from its session logs, both on this Mac. Your Claude sign-in is never read."
+            #endif
+        case .chatgpt:
+            return "Limits and tokens come from Codex's session logs on this Mac, so they are as recent as your last Codex use."
+        case .antigravity:
+            return "Limits come from the agy command (agy usage)."
         }
     }
 }
-#endif
 
 // MARK: - About
 
 private struct AboutSettingsTab: View {
     @EnvironmentObject private var model: AppModel
     @State private var checking = false
-    @State private var checkedOnce = false
+    @State private var outcome: UpdateChecker.Outcome?
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -468,37 +440,34 @@ private struct AboutSettingsTab: View {
                 #if !APPSTORE
                 HStack {
                     if let update = model.availableUpdate {
-                        Link("Update available — v\(update.version)", destination: update.url)
+                        Link("Update available: v\(update.version)", destination: update.url)
                             .foregroundStyle(Theme.accent)
-                    } else if checkedOnce && !checking {
+                    } else if !checking, outcome == .upToDate {
                         Label("Up to date", systemImage: "checkmark.circle")
                             .foregroundStyle(Theme.ok).font(.callout)
+                    } else if !checking, outcome == .failed {
+                        Label("Couldn't check. Try again later.", systemImage: "wifi.exclamationmark")
+                            .foregroundStyle(.secondary).font(.callout)
                     }
                     Spacer()
                     Button(checking ? "Checking…" : "Check for Updates") {
                         checking = true
                         Task { @MainActor in
-                            await model.checkForUpdatesNow()
+                            outcome = await model.checkForUpdates()
                             checking = false
-                            checkedOnce = true
                         }
                     }
                     .disabled(checking)
                 }
-                Text("Checks the public GitHub releases page — one anonymous request, nothing about you is sent.")
+                Text("Checks the public GitHub releases page once a day. Nothing about you is sent.")
                     .font(.caption2).foregroundStyle(.secondary)
                 #endif
             }
             Section("Privacy") {
-                Label("Local logs: UsageMeter reads only token counts, model names, and timestamps — never message content.",
+                Label("Local logs: UsageMeter reads only token counts, model names, and timestamps, never message content.",
                       systemImage: "lock.shield")
                     .font(.caption)
-                #if !APPSTORE
-                Label("Connected accounts (Claude, ChatGPT, AGY): UsageMeter reads only your usage percentages and reset times — never conversation content. Signing out wipes stored cookies.",
-                      systemImage: "lock.shield")
-                    .font(.caption)
-                #endif
-                Text("Everything stays on this Mac.")
+                Text("Your usage data stays on this Mac. There is no analytics and no account.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

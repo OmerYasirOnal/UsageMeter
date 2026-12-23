@@ -1,5 +1,14 @@
 # Terms-of-Service review — Source A (claude.ai account usage)
 
+> **Superseded on 2026-12-23 (1.4.0).** Automated access to claude.ai was removed, so
+> the tension described below no longer applies. Claude limits come from the input Claude
+> Code gives to status line commands (https://code.claude.com/docs/en/statusline).
+>
+> **What is left:** "Ask ChatGPT for live limits" (GitHub/Homebrew only, off by default)
+> uses Codex's sign-in against an unofficial chatgpt.com address. OpenAI's terms have
+> **not** been reviewed for this; the setting says it may not be allowed. Review them, or
+> remove the option, before promoting it.
+
 **Reviewed: 2026-07-03.** Factual extract of Anthropic's current public policies as
 they relate to UsageMeter's Source A. **This is not legal advice and not a
 compliance verdict** — it is raw material for Yasir's decision (the CLAUDE.md-

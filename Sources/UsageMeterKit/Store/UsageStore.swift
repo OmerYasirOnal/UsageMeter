@@ -33,7 +33,8 @@ public struct CacheData: Codable, Sendable, Equatable {
     /// v3: `TokenUsage` gained `cacheCreation1hTokens` (cache_creation TTL split).
     /// v4: `CachedFile` gained `parsedBytes`/`parsedLines` (append-offset parsing)
     /// and records are stored globally deduped; bumping forces one rebuild.
-    public static let currentVersion = 4
+    /// v5: subagent transcripts are included.
+    public static let currentVersion = 5
 
     public var version: Int
     /// path -> cached file.

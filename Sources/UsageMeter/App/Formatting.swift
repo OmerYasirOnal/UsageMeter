@@ -3,10 +3,12 @@ import UsageMeterKit
 
 /// Presentation helpers (pure functions, no state).
 enum Formatting {
-    /// Compact token count: 1.2M, 34.5K, 920.
+    /// Compact token count: 17.9B, 1.2M, 34.5K, 920.
     static func tokens(_ count: Int) -> String {
         let n = Double(count)
         switch count {
+        case 1_000_000_000...:
+            return String(format: "%.1fB", n / 1_000_000_000)
         case 1_000_000...:
             return String(format: "%.1fM", n / 1_000_000)
         case 1_000...:
@@ -25,6 +27,7 @@ enum Formatting {
         }
         let n = Double(count)
         switch count {
+        case 1_000_000_000...: return trim(n / 1_000_000_000, "B")
         case 1_000_000...: return trim(n / 1_000_000, "M")
         case 1_000...: return trim(n / 1_000, "K")
         default: return "\(count)"

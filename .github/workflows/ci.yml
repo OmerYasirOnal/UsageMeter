@@ -23,8 +23,15 @@ jobs:
       - name: Test (headless UsageMeterKit suite)
         run: swift test
 
-      - name: Build — full variant (GitHub / Homebrew download)
-        run: swift build
+      - name: Version numbers agree
+        run: ./Scripts/check_version.sh
 
-      - name: Build — APPSTORE variant (local-only, Source A compiled out)
-        run: swift build -Xswiftc -DAPPSTORE
+      - name: Full app bundle (GitHub / Homebrew download)
+        run: make app
+
+      - name: App Store target (sandboxed, reduced)
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+          xcodebuild build -project UsageMeter.xcodeproj -scheme UsageMeterApp \
+            -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO

@@ -12,6 +12,15 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// The sandboxed store build can't read the config files Context needs.
+    static var availableCases: [DashboardSection] {
+        #if APPSTORE
+        [.overview, .models, .projects]
+        #else
+        allCases
+        #endif
+    }
+
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"
@@ -39,12 +48,14 @@ private enum ProviderScope: String, CaseIterable, Identifiable {
         }
     }
 
-    static var availableCases: [ProviderScope] {
-        #if APPSTORE
-        [.all, .claude, .chatgpt]
-        #else
-        allCases
-        #endif
+    /// "All" only makes sense when there is something to combine.
+    static func available(for providers: [AIProvider]) -> [ProviderScope] {
+        let scopes = allCases.filter { scope in scope.provider.map(providers.contains) ?? false }
+        return scopes.count == 1 ? scopes : [.all] + scopes
+    }
+
+    init(_ provider: AIProvider) {
+        self = Self.allCases.first { $0.provider == provider } ?? .all
     }
 }
 
@@ -61,85 +72,58 @@ private enum ModelSortOrder: String, CaseIterable, Identifiable {
 private struct DashboardDerived {
     var allPoints: [DailyPoint] = []
     var filteredPoints: [DailyPoint] = []
+    /// Days in the selected range with their full token split (CSV, composition).
+    var days: [DailyUsage] = []
     var insights: UsageInsights = DashboardMetrics.insights([])
     var forecast: DayEndForecast?
     var advisorInsights: [OptimizationInsight] = []
     var exactModels: [ExactModelUsage] = []
     var tokenComposition: TokenUsage = .zero
+    var totalTokens: Int = 0
     var totalSessions: Int = 0
     var totalResponses: Int = 0
     var projectModelBreakdown: [ProjectBreakdown] = []
 
     static func build(
         snapshot: EngineSnapshot,
+        configAudit: ConfigAuditReport?,
         scope: ProviderScope,
         range: DashboardRange,
         now: Date = Date()
     ) -> DashboardDerived {
-        let claude = snapshot.claudeCode
-        let codex = snapshot.codexLocal
+        let claude = scope == .all || scope == .claude ? snapshot.claudeCode : ClaudeCodeStats()
+        let codex = scope == .all || scope == .chatgpt ? snapshot.codexLocal : nil
 
-        // Merge daily points according to provider scope.
-        let byDay: [DailyUsage]
-        let tokenComp: TokenUsage
-        let sessions: Int
-        let responses: Int
-        let exact: [ExactModelUsage]
+        let byDay = codex.map { mergeDaily(claude.byDay, $0.byDay) } ?? claude.byDay
+        let firstDay = DashboardMetrics.firstDayKey(of: range, now: now)
+        let days = byDay.filter { firstDay == nil || $0.day >= firstDay! }
+        let exact = DashboardMetrics.exactModels(claude.dailyByExactModel, allTime: claude.byExactModel, range: range, now: now)
+            + (codex.map { DashboardMetrics.exactModels($0.dailyByExactModel, allTime: $0.byExactModel, range: range, now: now) } ?? [])
 
-        switch scope {
-        case .all:
-            byDay = mergeDaily(claude.byDay, codex?.byDay ?? [])
-            tokenComp = claude.total + (codex?.total ?? .zero)
-            sessions = claude.sessionCount + (codex?.sessionCount ?? 0)
-            responses = claude.recordCount + (codex?.recordCount ?? 0)
-            exact = (claude.byExactModel + (codex?.byExactModel ?? []))
-                .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
-        case .claude:
-            byDay = claude.byDay
-            tokenComp = claude.total
-            sessions = claude.sessionCount
-            responses = claude.recordCount
-            exact = claude.byExactModel
-        case .chatgpt:
-            byDay = codex?.byDay ?? []
-            tokenComp = codex?.total ?? .zero
-            sessions = codex?.sessionCount ?? 0
-            responses = codex?.recordCount ?? 0
-            exact = codex?.byExactModel ?? []
-        case .antigravity:
-            byDay = []
-            tokenComp = .zero
-            sessions = 0
-            responses = 0
-            exact = []
-        }
-
-        let syntheticStats = ClaudeCodeStats(byDay: byDay)
-        let all = DashboardMetrics.dailyPoints(from: syntheticStats)
-        let filtered = DashboardMetrics.filtered(all, range: range)
-        let insights = DashboardMetrics.insights(filtered)
-        let forecast: DayEndForecast? = (scope == .all || scope == .claude)
-            ? DayEndForecast.compute(
-                tokensToday: claude.today.totalTokens,
-                costToday: claude.todayEstimatedCost,
-                now: now,
-                calendar: .current,
-                profile: claude.intradayProfile)
-            : nil
-        let advisor = OptimizationAdvisor.analyze(snapshot: snapshot, now: now)
-        let breakdown = DashboardMetrics.projectModelBreakdown(claude.byProjectModel)
+        let all = DashboardMetrics.dailyPoints(from: ClaudeCodeStats(byDay: byDay))
+        let filtered = DashboardMetrics.filtered(all, range: range, now: now)
 
         return DashboardDerived(
             allPoints: all,
             filteredPoints: filtered,
-            insights: insights,
-            forecast: forecast,
-            advisorInsights: advisor,
-            exactModels: exact,
-            tokenComposition: tokenComp,
-            totalSessions: sessions,
-            totalResponses: responses,
-            projectModelBreakdown: breakdown
+            days: days,
+            insights: DashboardMetrics.insights(filtered),
+            // Same tokens as today's bar; the daily rhythm comes from Claude Code.
+            forecast: scope == .all || scope == .claude
+                ? DayEndForecast.compute(
+                    tokensToday: claude.today.totalTokens + (codex?.today.totalTokens ?? 0),
+                    costToday: nil,
+                    now: now,
+                    calendar: .current,
+                    profile: claude.intradayProfile)
+                : nil,
+            advisorInsights: OptimizationAdvisor.analyze(snapshot: snapshot, configAudit: configAudit, now: now),
+            exactModels: exact.filter { $0.usage.totalTokens > 0 },
+            tokenComposition: days.reduce(.zero) { $0 + $1.usage },
+            totalTokens: claude.total.totalTokens + (codex?.total.totalTokens ?? 0),
+            totalSessions: claude.sessionCount + (codex?.sessionCount ?? 0),
+            totalResponses: claude.recordCount + (codex?.recordCount ?? 0),
+            projectModelBreakdown: DashboardMetrics.projectModelBreakdown(claude.byProjectModel)
         )
     }
 
@@ -160,13 +144,27 @@ struct DashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var section: DashboardSection = .overview
-    @State private var scope: ProviderScope = ProviderScope.availableCases.first ?? .claude
+    @State private var selectedScope: ProviderScope = .all
     @State private var range: DashboardRange = .days30
     @State private var modelSort: ModelSortOrder = .tokens
     @State private var projectQuery = ""
     @State private var showAllProjects = false
     @State private var derived = DashboardDerived()
     @State private var hovered: DailyPoint?
+
+    private var scopes: [ProviderScope] { ProviderScope.available(for: model.visibleProviders) }
+
+    /// The chosen scope, or the first one when its provider was hidden since.
+    private var scope: ProviderScope { scopes.contains(selectedScope) ? selectedScope : scopes[0] }
+
+    /// Providers whose cards belong in the current scope.
+    private var scopedProviders: [AIProvider] {
+        model.visibleProviders.filter { scope == .all || scope.provider == $0 }
+    }
+
+    private func rebuild() {
+        derived = DashboardDerived.build(snapshot: model.snapshot, configAudit: model.configAudit, scope: scope, range: range)
+    }
 
     private var derivedRevision: String {
         let s = model.snapshot
@@ -179,7 +177,9 @@ struct DashboardView: View {
             "\(s.account?.fetchedAt?.timeIntervalSince1970 ?? 0)",
             "\(s.chatGPT?.fetchedAt?.timeIntervalSince1970 ?? 0)",
             "\(s.antigravity?.fetchedAt?.timeIntervalSince1970 ?? 0)",
-            "\(s.configAudit?.totalMCPCount ?? 0)-\(s.configAudit?.totalSkillCount ?? 0)"
+            "\(s.codexLocal?.total.totalTokens ?? 0)",
+            "\(model.configAudit?.scannedAt.timeIntervalSince1970 ?? 0)",
+            "\(DemoData.isEnabled)"
         ].joined(separator: "|")
     }
 
@@ -222,13 +222,14 @@ struct DashboardView: View {
         .tint(Theme.accent)
         .managesActivationPolicy()
         .onAppear {
-            derived = DashboardDerived.build(snapshot: model.snapshot, scope: scope, range: range)
+            rebuild()
         }
         .onChange(of: derivedRevision) { _, _ in
-            derived = DashboardDerived.build(snapshot: model.snapshot, scope: scope, range: range)
+            rebuild()
         }
-        .task {
-            await model.refresh()
+        .task { await model.refresh() }
+        .task(id: section) {
+            if section == .context { await model.refreshConfigAudit() }
         }
     }
 
@@ -237,7 +238,8 @@ struct DashboardView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 9) {
-                Image(nsImage: sidebarIcon).renderingMode(.original)
+                Image(nsImage: model.gaugeImage(pointSize: 22)).renderingMode(.original)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("UsageMeter").font(.headline)
                     Text("AI Analytics").font(.caption2).foregroundStyle(.secondary)
@@ -247,7 +249,7 @@ struct DashboardView: View {
             .padding(.top, 16)
 
             VStack(spacing: 4) {
-                ForEach(DashboardSection.allCases) { item in
+                ForEach(DashboardSection.availableCases) { item in
                     let selected = (section == item)
                     Button {
                         section = item
@@ -270,48 +272,35 @@ struct DashboardView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 10)
 
             Spacer()
 
-            #if !APPSTORE
             Divider().padding(.horizontal, 12)
             VStack(alignment: .leading, spacing: 8) {
-                SectionLabel(text: "Live Limits")
-                sidebarProviderRow(.claude, percent: model.snapshot.account?.session?.percent ?? model.snapshot.account?.weekly?.percent)
-                sidebarProviderRow(.chatgpt, percent: model.snapshot.chatGPT?.metrics.first?.metric.percent)
-                sidebarProviderRow(.antigravity, percent: model.snapshot.antigravity?.metrics.first?.metric.percent)
+                SectionLabel(text: "Highest limit")
+                ForEach(model.visibleProviders) { provider in
+                    sidebarProviderRow(provider, percent: bindingMetric(provider)?.metric.percent)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 16)
-            #endif
         }
     }
 
-    private var sidebarIcon: NSImage {
-        #if !APPSTORE
-        MenuBarGaugeRenderer.render(segments: [
-            .init(fraction: 0.72, color: NSColor(Theme.providerColor(.claude))),
-            .init(fraction: 0.55, color: NSColor(Theme.providerColor(.chatgpt))),
-            .init(fraction: 0.38, color: NSColor(Theme.providerColor(.antigravity)))
-        ], pointSize: 22)
-        #else
-        MenuBarGaugeRenderer.render(fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 22)
-        #endif
+    private func bindingMetric(_ provider: AIProvider) -> ProviderLimitMetric? {
+        model.snapshot.limits(for: provider)?.bindingMetric
     }
 
     private func sidebarProviderRow(_ provider: AIProvider, percent: Double?) -> some View {
         Button {
-            switch provider {
-            case .claude: scope = .claude
-            case .chatgpt: scope = .chatgpt
-            case .antigravity: scope = .antigravity
-            }
+            selectedScope = ProviderScope(provider)
         } label: {
             HStack(spacing: 7) {
-                BreathingDot(color: Theme.providerColor(provider), size: 7, active: percent != nil)
+                Circle().fill(Theme.providerColor(provider)).frame(width: 7, height: 7)
                 Text(provider.displayName).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let percent {
@@ -319,7 +308,7 @@ struct DashboardView: View {
                         .font(.caption.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(Theme.numeralColor(percent))
                 } else {
-                    Text("—").font(.caption).foregroundStyle(.tertiary)
+                    Text("No data").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())
@@ -332,16 +321,17 @@ struct DashboardView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Text(section.rawValue)
-                .font(.title2.bold())
+                .font(.title3.bold())
+                .lineLimit(1)
 
             Spacer()
 
             // Provider scope pills
             HStack(spacing: 4) {
-                ForEach(ProviderScope.availableCases) { candidate in
+                ForEach(scopes) { candidate in
                     let active = (scope == candidate)
                     Button {
-                        scope = candidate
+                        selectedScope = candidate
                     } label: {
                         HStack(spacing: 5) {
                             if let provider = candidate.provider {
@@ -361,22 +351,26 @@ struct DashboardView: View {
                         .foregroundStyle(active ? Theme.accent : .secondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
+            .fixedSize()
             .padding(3)
             .background(Color(nsColor: .quaternarySystemFill), in: Capsule())
 
-            Picker("", selection: $range) {
+            Picker("Date range", selection: $range) {
                 ForEach(DashboardRange.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .frame(width: 170)
 
             Menu {
-                Button { exportCSV() } label: { Label("Export CSV (Current View)", systemImage: "tablecells") }
+                Button { exportCSV() } label: { Label("Export CSV (Selected Range)", systemImage: "tablecells") }
                 Button { exportImage() } label: { Label("Export Summary (PNG)", systemImage: "photo") }
+                Button { exportTeamSummary() } label: { Label("Export Team Summary (.umteam)", systemImage: "person.2") }
             } label: {
-                Image(systemName: "square.and.arrow.up")
+                Label("Export", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -385,7 +379,7 @@ struct DashboardView: View {
             Button {
                 Task { await model.refresh() }
             } label: {
-                Image(systemName: "arrow.clockwise")
+                Label("Refresh now", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
             .disabled(model.isRefreshing)
@@ -400,32 +394,14 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var overviewContent: some View {
-        #if !APPSTORE
-        if scope == .all {
+        ProviderNoticeView()
+        if scope == .all, model.visibleProviders.contains(where: { bindingMetric($0) != nil }) {
             multiProviderHeroCard
         }
-        #endif
-
-        // Live limit cards scoped by provider
-        if (scope == .all || scope == .claude),
-           let account = model.snapshot.account, account.hasAnyMetric {
-            accountCards(account)
-        }
-        if (scope == .all || scope == .chatgpt),
-           let chatGPT = model.snapshot.chatGPT, chatGPT.hasAnyMetric {
-            providerSection(chatGPT)
-        }
-        if (scope == .all || scope == .antigravity),
-           let agy = model.snapshot.antigravity, agy.hasAnyMetric {
-            providerSection(agy)
-        }
-
-        #if !APPSTORE
-        connectProvidersStrip
-        #endif
+        ForEach(scopedProviders) { providerSection($0) }
 
         // Optimization Insights
-        if !derived.advisorInsights.isEmpty {
+        if scope == .all, !derived.advisorInsights.isEmpty {
             smartInsightsCard(derived.advisorInsights)
         }
 
@@ -433,11 +409,14 @@ struct DashboardView: View {
         if derived.tokenComposition.totalTokens > 0 {
             tokenCompositionCard(derived.tokenComposition)
             historyCard(derived.filteredPoints)
+            partialCodexNote
             if derived.insights.totalTokens > 0 {
                 insightsRow(derived.insights)
             }
         } else if scope == .antigravity {
             agyAnalyticsNoteCard
+        } else if derived.totalTokens > 0 {
+            historyCard(derived.filteredPoints)
         } else {
             emptyStateCard
         }
@@ -457,9 +436,9 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Exact model versions (\(derived.exactModels.count))")
+                        Text("Models (\(derived.exactModels.count))")
                             .font(.title3.bold())
-                        Text("Version-level breakdown (e.g. Opus 4.5 vs 4.6, GPT-6.3 Astra vs GPT-6 Luna) with input, cache, and output split.")
+                        Text("Each version separately, \(range.proseLabel).")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -482,9 +461,7 @@ struct DashboardView: View {
             }
             .card()
 
-            if derived.tokenComposition.totalTokens > 0 {
-                tokenCompositionCard(derived.tokenComposition)
-            }
+            partialCodexNote
         }
     }
 
@@ -517,7 +494,7 @@ struct DashboardView: View {
                     .foregroundStyle(Theme.providerColor(m.provider))
                 if !m.topProjects.isEmpty {
                     Text("· " + m.topProjects.prefix(2).joined(separator: ", "))
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
@@ -528,7 +505,7 @@ struct DashboardView: View {
                         .background((hit >= 80 ? Theme.ok : Theme.warning).opacity(0.14), in: Capsule())
                         .foregroundStyle(hit >= 80 ? Theme.ok : Theme.warning)
                 }
-                Text("\(m.recordCount) turns")
+                Text("\(m.recordCount) responses")
                     .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                 Text(Formatting.percent(share))
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary).monospacedDigit()
@@ -565,7 +542,7 @@ struct DashboardView: View {
                 Text("Cache R \(Formatting.tokens(u.cacheReadTokens))")
                 Text("Output \(Formatting.tokens(u.outputTokens))")
                 Spacer()
-                Text("Avg \(Formatting.tokens(m.averageTokensPerResponse))/turn")
+                Text("Avg \(Formatting.tokens(m.averageTokensPerResponse))/response")
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -580,7 +557,9 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var projectsContent: some View {
-        if derived.allPoints.isEmpty && model.snapshot.claudeCode.recordCount == 0 {
+        if scope == .antigravity {
+            agyAnalyticsNoteCard
+        } else if derived.totalResponses == 0 {
             emptyStateCard
         } else {
             if !derived.allPoints.isEmpty {
@@ -599,6 +578,8 @@ struct DashboardView: View {
             } else {
                 summaryStatsCard
             }
+            partialCodexNote
+            if scope == .all || scope == .claude { TeamCard() }
         }
     }
 
@@ -606,15 +587,17 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var contextContent: some View {
-        if let audit = model.snapshot.configAudit, audit.hasFindings {
+        if model.configAudit == nil {
+            ProgressView("Checking your setup…").frame(maxWidth: .infinity, minHeight: 200).card()
+        } else if let audit = model.configAudit, audit.hasFindings {
             configAuditCard(audit)
         } else {
             VStack(spacing: 10) {
                 Image(systemName: "checkmark.shield")
                     .font(.system(size: 30)).foregroundStyle(Theme.ok)
-                Text("No MCP or skill overhead detected")
+                Text("No MCP servers or skills found")
                     .font(.headline)
-                Text("UsageMeter scans local Claude, Codex, and AGY config files for MCP server names and skill counts (never secrets or env vars).")
+                Text("UsageMeter looks for MCP server names and skill counts in the Claude, Codex, and AGY settings on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
@@ -627,75 +610,48 @@ struct DashboardView: View {
         }
     }
 
-    #if !APPSTORE
     private var multiProviderHeroCard: some View {
-        let claudePct = model.snapshot.account?.session?.percent ?? model.snapshot.account?.weekly?.percent
-        let gptPct = model.snapshot.chatGPT?.metrics.first?.metric.percent
-        let agyPct = model.snapshot.antigravity?.metrics.first?.metric.percent
-        let activeList: [(AIProvider, Double)] = [
-            claudePct.map { (.claude, $0) },
-            gptPct.map { (.chatgpt, $0) },
-            agyPct.map { (.antigravity, $0) }
-        ].compactMap { $0 }
-        let best = activeList.min(by: { $0.1 < $1.1 })
-
-        return HStack(spacing: 22) {
+        HStack(spacing: 22) {
             MultiProviderRingView(
-                claudePercent: claudePct,
-                chatGPTPercent: gptPct,
-                agyPercent: agyPct,
+                entries: model.visibleProviders.map { .init(provider: $0, percent: bindingMetric($0)?.metric.percent) },
                 size: 112
             )
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    Text("AI Capacity Pulse")
-                        .font(.title3.bold())
-                    if let best {
-                        HStack(spacing: 5) {
-                            Circle().fill(Theme.providerColor(best.0)).frame(width: 6, height: 6)
-                            Text("Most headroom: \(best.0.displayName) (\(max(0, 100 - Int(best.1.rounded())))% free)")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Theme.providerColor(best.0).opacity(0.14), in: Capsule())
-                        .foregroundStyle(Theme.providerColor(best.0))
+                    Text("Limits at a glance").font(.title3.bold())
+                    if let best = model.mostHeadroom {
+                        Text("Most headroom: \(best.provider.displayName), \(max(0, 100 - Int(best.percent.rounded())))% left")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Theme.providerColor(best.provider).opacity(0.14), in: Capsule())
                     }
                     Spacer()
                 }
-
-                HStack(spacing: 16) {
-                    heroProviderStat(.claude, percent: claudePct, resetsAt: model.snapshot.account?.session?.resetsAt ?? model.snapshot.account?.weekly?.resetsAt)
-                    heroProviderStat(.chatgpt, percent: gptPct, resetsAt: model.snapshot.chatGPT?.metrics.first?.metric.resetsAt)
-                    heroProviderStat(.antigravity, percent: agyPct, resetsAt: model.snapshot.antigravity?.metrics.first?.metric.resetsAt)
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(model.visibleProviders) { heroProviderStat($0, bindingMetric($0)) }
                 }
             }
         }
-        .interactiveCard(accent: Theme.accent)
+        .card()
     }
 
-    private func heroProviderStat(_ provider: AIProvider, percent: Double?, resetsAt: Date?) -> some View {
+    private func heroProviderStat(_ provider: AIProvider, _ item: ProviderLimitMetric?) -> some View {
         Button {
-            switch provider {
-            case .claude: scope = .claude
-            case .chatgpt: scope = .chatgpt
-            case .antigravity: scope = .antigravity
-            }
+            selectedScope = ProviderScope(provider)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
-                    BreathingDot(color: Theme.providerColor(provider), size: 6, active: percent != nil)
+                    Circle().fill(Theme.providerColor(provider)).frame(width: 6, height: 6)
                     Text(provider.displayName).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                if let percent {
-                    Text("\(Int(max(0, percent).rounded()))%")
+                if let item {
+                    Text("\(item.metric.displayPercent)%")
                         .font(.title3.weight(.bold)).monospacedDigit()
-                        .foregroundStyle(Theme.numeralColor(percent))
-                    if let reset = Formatting.resetDescription(to: resetsAt) {
-                        Text("resets \(reset)").font(.caption2).foregroundStyle(.tertiary)
-                    }
+                        .foregroundStyle(Theme.numeralColor(item.metric.percent))
+                    Text(item.label).font(.caption2).foregroundStyle(.secondary)
                 } else {
-                    Text("Not linked").font(.caption).foregroundStyle(.tertiary)
+                    Text("No data").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -704,50 +660,51 @@ struct DashboardView: View {
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityHint("Shows only \(provider.displayName)")
     }
-    #endif
 
-    // MARK: - Live Provider Limit Cards
+    // MARK: - Provider limit cards
 
-    private func accountCards(_ account: AccountUsage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func providerSection(_ provider: AIProvider) -> some View {
+        let state = model.state(of: provider)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Circle().fill(Theme.providerColor(.claude)).frame(width: 8, height: 8)
-                SectionLabel(text: "Claude")
+                Circle().fill(Theme.providerColor(provider)).frame(width: 8, height: 8)
+                SectionLabel(text: provider.displayName)
+                if case .live(let usage) = state {
+                    if let plan = usage.planLabel {
+                        Text(plan).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    ReadingAge(date: usage.fetchedAt)
+                }
             }
-            HStack(spacing: 14) {
-                if let s = account.session { accountCard("Current Session", key: "Session", provider: .claude, s) }
-                if let w = account.weekly { accountCard("Weekly Limit", key: "Weekly", provider: .claude, w) }
-                if let o = account.weeklyOpus { accountCard("Weekly Opus", key: "Weekly Opus", provider: .claude, o) }
-                if let f = account.weeklyFable { accountCard("Weekly Fable", key: "Weekly Fable", provider: .claude, f) }
-                if let spend = account.spend, spend.usedAmount > 0 { spendCard(spend) }
+            if case .live(let usage) = state {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14, alignment: .top)], spacing: 14) {
+                    ForEach(usage.metrics) { item in
+                        accountCard(item.label, key: item.id, provider: provider, item.metric)
+                    }
+                }
+            } else {
+                ProviderSetupView(provider: provider)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
             }
         }
     }
 
-    private func providerSection(_ usage: ProviderUsage) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Circle().fill(Theme.providerColor(usage.provider)).frame(width: 8, height: 8)
-                SectionLabel(text: usage.provider.displayName)
-                if let plan = usage.planLabel {
-                    Text(plan).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 14) {
-                ForEach(usage.metrics) { item in
-                    accountCard(item.label, key: item.id, provider: usage.provider, item.metric)
-                }
-            }
+    /// Codex compresses older sessions; their tokens can't be read.
+    @ViewBuilder
+    private var partialCodexNote: some View {
+        if scope == .all || scope == .chatgpt, let count = model.snapshot.codexLocal?.unreadableSessionCount, count > 0 {
+            Label("Codex has compressed \(count) older \(count == 1 ? "session" : "sessions"), which UsageMeter can't read. Codex totals cover the rest.",
+                  systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private func accountCard(_ title: String, key: String, provider: AIProvider, _ metric: UsageMetric) -> some View {
-        let color: Color = {
-            if metric.percent >= 90 { return Theme.danger }
-            if metric.percent >= 75 { return Theme.warning }
-            return Theme.providerColor(provider)
-        }()
+        let color = Theme.limitColor(provider, metric.percent)
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
@@ -764,7 +721,7 @@ struct DashboardView: View {
             AnimatedArcGauge(percent: metric.percent, color: color, size: 60, lineWidth: 6.5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .interactiveCard(accent: color)
+        .card()
     }
 
     @ViewBuilder
@@ -773,14 +730,14 @@ struct DashboardView: View {
         switch proj.status {
         case .exhausts(let ttl, _):
             projStack("exclamationmark.triangle.fill", Theme.warning,
-                      "Hits limit in ~\(Formatting.duration(ttl))", rate)
-        case .resetsFirst(let ttl):
+                      "Reaches it in ~\(Formatting.duration(ttl))", rate)
+        case .resetsFirst:
             projStack("checkmark.circle", Theme.ok,
-                      "Resets first (~\(Formatting.duration(ttl)) to limit)", rate)
+                      "Resets before you reach it", rate)
         case .gathering:
-            Text("Gathering pace…").font(.caption2).foregroundStyle(.tertiary)
+            Text("Gathering pace…").font(.caption2).foregroundStyle(.secondary)
         case .notRising:
-            Text("Steady right now").font(.caption2).foregroundStyle(.tertiary)
+            Text("Steady right now").font(.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -793,80 +750,15 @@ struct DashboardView: View {
         .font(.caption2)
     }
 
-    private func spendCard(_ spend: SpendInfo) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Pay-as-you-go").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            Text(Formatting.money(spend.usedAmount, currency: spend.currency))
-                .font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
-            Text("real spend (this period)").font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-
-    #if !APPSTORE
-    @ViewBuilder
-    private var connectProvidersStrip: some View {
-        let missingClaude = (scope == .all || scope == .claude) && model.snapshot.account?.hasAnyMetric != true
-        let missingChatGPT = (scope == .all || scope == .chatgpt) && model.snapshot.chatGPT?.hasAnyMetric != true
-        let missingAGY = (scope == .all || scope == .antigravity) && model.snapshot.antigravity?.hasAnyMetric != true
-        if missingClaude || missingChatGPT || missingAGY {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    Text("Connect accounts in your browser:")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if missingClaude {
-                        browserConnectButton(.claude)
-                    }
-                    if missingChatGPT {
-                        browserConnectButton(.chatgpt)
-                    }
-                    if missingAGY {
-                        browserConnectButton(.antigravity)
-                    }
-                    Spacer()
-                }
-                if let notice = model.authNotice {
-                    Text(notice)
-                        .font(.caption2)
-                        .foregroundStyle(Theme.warning)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color(nsColor: .quaternarySystemFill),
-                        in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
-        }
-    }
-
-    private func browserConnectButton(_ provider: AIProvider) -> some View {
-        Button {
-            Task { await model.signInInBrowser(provider) }
-        } label: {
-            HStack(spacing: 5) {
-                if model.signingInProvider == provider {
-                    ProgressView().controlSize(.mini)
-                    Text("Opening Browser…")
-                } else {
-                    Circle().fill(Theme.providerColor(provider)).frame(width: 7, height: 7)
-                    Text("Sign in to \(provider.displayName) (Browser)")
-                }
-            }
-        }
-        .controlSize(.small)
-        .disabled(model.signingInProvider != nil)
-    }
-    #endif
-
     // MARK: - Smart Optimization Insights
 
     private func smartInsightsCard(_ items: [OptimizationInsight]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("Optimization Insights", systemImage: "sparkles")
+                Label("Suggestions", systemImage: "lightbulb")
                     .font(.title3.bold())
                 Spacer()
-                Text("Actionable recommendations from your data")
+                Text("Based on your usage")
                     .font(.caption).foregroundStyle(.secondary)
             }
             VStack(spacing: 8) {
@@ -918,6 +810,8 @@ struct DashboardView: View {
     // MARK: - Token Composition
 
     private func tokenCompositionCard(_ u: TokenUsage) -> some View {
+        // The multipliers are Anthropic's prices; other providers differ.
+        let showsMultipliers = scope == .claude
         let total = max(1, u.totalTokens)
         let cache5m = max(0, u.cacheCreationTokens - u.cacheCreation1hTokens)
         let segments: [(label: String, count: Int, color: Color, note: String)] = [
@@ -932,7 +826,7 @@ struct DashboardView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Token composition · \(scope.rawValue)").font(.title3.bold())
-                    Text("Breakdown of cache reads, cache writes, fresh input, and generated output")
+                    Text("What your tokens were spent on, \(range.proseLabel)")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -947,7 +841,7 @@ struct DashboardView: View {
                         label: seg.label,
                         value: Double(seg.count),
                         color: seg.color,
-                        detail: "\(Formatting.tokens(seg.count)) · \(Formatting.percent(pct)) · \(seg.note)"
+                        detail: compositionDetail(seg.count, pct, showsMultipliers ? seg.note : "")
                     )
                 },
                 height: 13
@@ -960,7 +854,7 @@ struct DashboardView: View {
                         Circle().fill(seg.color).frame(width: 8, height: 8)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(seg.label).font(.caption.weight(.medium))
-                            Text("\(Formatting.tokens(seg.count)) · \(Formatting.percent(pct)) · \(seg.note)")
+                            Text(compositionDetail(seg.count, pct, showsMultipliers ? seg.note : ""))
                                 .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                         }
                         Spacer(minLength: 0)
@@ -969,6 +863,10 @@ struct DashboardView: View {
             }
         }
         .card()
+    }
+
+    private func compositionDetail(_ count: Int, _ percent: Double, _ note: String) -> String {
+        "\(Formatting.tokens(count)) · \(Formatting.percent(percent))" + (note.isEmpty ? "" : " · \(note)")
     }
 
     // MARK: - Usage History Chart
@@ -1072,6 +970,7 @@ struct DashboardView: View {
                     }
                 }
                 .frame(height: 210)
+                .accessibilityLabel("Tokens per day, \(range.proseLabel)")
             }
         }
         .card()
@@ -1113,17 +1012,17 @@ struct DashboardView: View {
     // MARK: - KPIs, Rhythm, Heatmap, Projects, Config Audit
 
     private func insightsRow(_ insights: UsageInsights) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 175), spacing: 12, alignment: .top)], spacing: 12) {
             if let forecast = derived.forecast {
                 insightCard("gauge.with.needle", "~" + Formatting.tokens(forecast.projectedTokens),
-                            "On pace today · \(Formatting.tokens(forecast.lowTokens))–\(Formatting.tokens(forecast.highTokens))")
+                            "On pace today · \(Formatting.tokens(forecast.lowTokens)) to \(Formatting.tokens(forecast.highTokens))")
             }
             if let wow = DashboardMetrics.weekOverWeekChange(derived.allPoints) {
                 insightCard(wow >= 0 ? "arrow.up.right" : "arrow.down.right",
                             String(format: "%+.0f%%", wow * 100), "vs previous 7 days")
             }
             insightCard("chart.bar.fill", Formatting.tokens(insights.averageDailyTokens), "Avg / active day")
-            insightCard("flame.fill", insights.peak.map { Formatting.tokens($0.tokens) } ?? "—",
+            insightCard("flame.fill", insights.peak.map { Formatting.tokens($0.tokens) } ?? "None",
                         insights.peak.map { "Peak · \($0.date.formatted(.dateTime.month(.abbreviated).day()))" } ?? "Peak day")
             insightCard("calendar", "\(insights.activeDays)", "Active days")
             insightCard("number", Formatting.tokens(insights.totalTokens), "Total tokens (range)")
@@ -1200,8 +1099,8 @@ struct DashboardView: View {
             HStack(spacing: 28) {
                 stat("Responses", "\(derived.totalResponses)")
                 stat("Sessions", "\(derived.totalSessions)")
-                stat("All-time tokens", Formatting.tokens(derived.tokenComposition.totalTokens))
-                stat("Tokens / session", Formatting.tokens(derived.tokenComposition.totalTokens / max(1, derived.totalSessions)))
+                stat("Tokens in the logs", Formatting.tokens(derived.totalTokens))
+                stat("Tokens / session", Formatting.tokens(derived.totalTokens / max(1, derived.totalSessions)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1274,20 +1173,23 @@ struct DashboardView: View {
     private func configAuditCard(_ audit: ConfigAuditReport) -> some View {
         let filteredMCPs = scope.provider.map { p in audit.mcpServers.filter { $0.source == p } } ?? audit.mcpServers
         let dupes = Set(audit.duplicateMCPNames)
+        let skills = scope.provider.map { p in audit.skillDirectories.filter { $0.source == p } } ?? audit.skillDirectories
+        let overheads = scopedProviders.map { ($0, audit.estimatedOverheadTokens(for: $0)) }.filter { $0.1 > 0 }
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Context overhead (MCP & Skills)").font(.title3.bold())
-                    Text("Configured MCP tool schemas and installed skills add tokens to every session prompt.")
+                    Text("MCP servers and skills").font(.title3.bold())
+                    Text("Their descriptions take up room in each session. These are rough upper limits; tools that load on demand use less.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("~\(Formatting.tokens(audit.estimatedSessionOverheadTokens)) / session")
-                    .font(.caption.weight(.semibold)).monospacedDigit()
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Theme.accentSoft, in: Capsule())
-                    .foregroundStyle(Theme.accent)
+                VStack(alignment: .trailing, spacing: 2) {
+                    ForEach(overheads, id: \.0) { provider, tokens in
+                        Text("\(provider.displayName): up to \(Formatting.tokens(tokens)) per session")
+                            .font(.caption.weight(.medium)).monospacedDigit()
+                    }
+                }
             }
 
             if !filteredMCPs.isEmpty {
@@ -1302,9 +1204,9 @@ struct DashboardView: View {
                                 Text(server.name).font(.caption.weight(.medium)).lineLimit(1)
                                 Spacer(minLength: 2)
                                 if isDupe {
-                                    Text("2×").font(.caption2.weight(.semibold)).foregroundStyle(Theme.warning)
+                                    Text("also elsewhere").font(.caption2).foregroundStyle(.secondary)
                                 }
-                                Text(server.source.displayName).font(.caption2).foregroundStyle(.tertiary)
+                                Text(server.source.displayName).font(.caption2).foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 8).padding(.vertical, 5)
                             .background(Color(nsColor: .windowBackgroundColor).opacity(0.55),
@@ -1314,12 +1216,12 @@ struct DashboardView: View {
                 }
             }
 
-            if !audit.skillDirectories.isEmpty {
+            if !skills.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Installed Skills (\(audit.totalSkillCount))")
+                    Text("Installed Skills (\(skills.reduce(0) { $0 + $1.count }))")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], alignment: .leading, spacing: 4) {
-                        ForEach(audit.skillDirectories) { dir in
+                        ForEach(skills) { dir in
                             Text("\(dir.label): \(dir.count)")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
@@ -1332,9 +1234,9 @@ struct DashboardView: View {
 
     private var agyAnalyticsNoteCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("AGY Live Quotas")
+            Text("No token history for AGY")
                 .font(.headline)
-            Text("AGY exposes live 5-hour and weekly quota percentages via `agy usage --json`. Local per-turn token history is not currently stored in AGY's CLI logs.")
+            Text("AGY reports its current limits but keeps no token counts on this Mac.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1347,16 +1249,11 @@ struct DashboardView: View {
                 ProgressView()
                 Text("Scanning local session logs…").font(.callout).foregroundStyle(.secondary)
             } else {
-                Image(systemName: "chart.bar.xaxis").font(.system(size: 32)).foregroundStyle(.tertiary)
+                Image(systemName: "chart.bar.xaxis").font(.system(size: 32)).foregroundStyle(.secondary)
                 Text("No local usage for \(scope.rawValue) yet").font(.headline)
                 #if APPSTORE
-                if !ClaudeFolderAccess.isGranted {
-                    Button {
-                        Task { await model.grantClaudeFolderAccess() }
-                    } label: {
-                        Label("Grant access to ~/.claude…", systemImage: "folder.badge.plus")
-                    }
-                    .buttonStyle(.borderedProminent)
+                ForEach(scopedProviders.filter { model.state(of: $0) == .needsFolderAccess }) {
+                    ProviderSetupView(provider: $0)
                 }
                 #endif
             }
@@ -1366,38 +1263,75 @@ struct DashboardView: View {
     }
 
     private var footer: some View {
-        Text("Privacy: UsageMeter reads only token counts, model identifiers, and timestamps — never your messages. Everything stays on this Mac.")
-            .font(.caption2).foregroundStyle(.tertiary)
+        Text("UsageMeter keeps only token counts, model names, project names, and timestamps, never your messages. Your usage data stays on this Mac.")
+            .font(.caption2).foregroundStyle(.secondary)
     }
 
     // MARK: - Export
 
+    private var fileStem: String { "usagemeter-\(scope.rawValue.lowercased())-\(range.label.lowercased())" }
+
     private func exportCSV() {
-        var csv = "date,tokens\n"
-        for p in derived.filteredPoints {
-            csv += "\(p.day),\(p.tokens)\n"
+        save(data: Data(DashboardMetrics.csv(derived.days).utf8), suggestedName: "\(fileStem).csv", type: .commaSeparatedText)
+    }
+
+    /// Stats-only file for a team lead (no projects, no content; see TeamSummary).
+    private func exportTeamSummary() {
+        let summary = TeamSummary.make(from: model.snapshot.claudeCode, member: NSFullUserName(), now: Date())
+        save(data: summary.encode(), suggestedName: "usage-summary.\(TeamSummary.fileExtension)",
+             type: UTType(filenameExtension: TeamSummary.fileExtension) ?? .json)
+    }
+
+    /// Compact card rendered to PNG for sharing. No project names.
+    private var shareableCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Image(nsImage: model.gaugeImage(pointSize: 24))
+                Text("UsageMeter").font(.title2.bold())
+                Spacer()
+                Text(scope == .all ? range.proseLabel : "\(scope.rawValue), \(range.proseLabel)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            let limits = scopedProviders.compactMap { provider in bindingMetric(provider).map { (provider, $0) } }
+            if !limits.isEmpty {
+                HStack(spacing: 28) {
+                    ForEach(limits, id: \.0) { provider, item in
+                        shareStat("\(provider.displayName) \(item.label.lowercased())", "\(item.metric.displayPercent)%",
+                                  Theme.providerColor(provider))
+                    }
+                }
+            }
+            HStack(spacing: 28) {
+                shareStat("Tokens", Formatting.tokens(derived.tokenComposition.totalTokens), Theme.data)
+                shareStat("Active days", "\(derived.insights.activeDays)", Theme.data)
+                if let top = derived.exactModels.max(by: { $0.usage.totalTokens < $1.usage.totalTokens }) {
+                    shareStat("Most used model", top.displayName, Theme.data)
+                }
+            }
         }
-        save(data: Data(csv.utf8), suggestedName: "usagemeter-\(scope.rawValue.lowercased())-\(range.label).csv", type: .commaSeparatedText)
+        .padding(28)
+        .frame(width: 520, alignment: .leading)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func shareStat(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title2.weight(.bold)).monospacedDigit().foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     private func exportImage() {
-        let card = VStack(alignment: .leading, spacing: 12) {
-            Text("UsageMeter · \(scope.rawValue)").font(.title2.bold())
-            Text("Total tokens: \(Formatting.tokens(derived.tokenComposition.totalTokens))")
-            Text("Sessions: \(derived.totalSessions) · Responses: \(derived.totalResponses)")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(24)
-        .frame(width: 420, alignment: .leading)
-        .background(Color(nsColor: .windowBackgroundColor))
-
-        let renderer = ImageRenderer(content: card)
+        let renderer = ImageRenderer(content: shareableCard)
         renderer.scale = 2
         guard let image = renderer.nsImage,
               let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff),
-              let png = rep.representation(using: .png, properties: [:]) else { return }
-        save(data: png, suggestedName: "usagemeter-\(scope.rawValue.lowercased()).png", type: .png)
+              let png = rep.representation(using: .png, properties: [:]) else {
+            present(error: "The image couldn't be created.")
+            return
+        }
+        save(data: png, suggestedName: "\(fileStem).png", type: .png)
     }
 
     private func save(data: Data, suggestedName: String, type: UTType) {
@@ -1406,6 +1340,18 @@ struct DashboardView: View {
         panel.nameFieldStringValue = suggestedName
         panel.allowedContentTypes = [type]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? data.write(to: url)
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            present(error: error.localizedDescription)
+        }
+    }
+
+    private func present(error message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Export failed"
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.runModal()
     }
 }

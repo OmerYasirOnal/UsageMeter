@@ -71,7 +71,7 @@ public enum ChatGPTUsageDecoder {
         if let used = number(dict["used_percent"]) {
             percent = used
         } else if let util = number(dict["utilization"]) {
-            percent = util <= 1.0 && util > 0 ? util * 100.0 : util
+            percent = util
         } else if let remaining = number(dict["remaining_fraction"]) {
             percent = (1.0 - min(max(remaining, 0.0), 1.0)) * 100.0
         } else {
@@ -97,8 +97,13 @@ public enum ChatGPTUsageDecoder {
             seconds = nil
         }
         guard let seconds, seconds > 0 else { return fallback }
-        if seconds >= 6 * 86_400 {
-            return "Weekly Limit"
+        if seconds >= 2 * 86_400 {
+            let days = Int((seconds / 86_400).rounded())
+            switch days {
+            case 6...8: return "Weekly Limit"
+            case 28...31: return "Monthly Limit"
+            default: return "\(days)-Day Limit"
+            }
         }
         let hours = Int((seconds / 3600).rounded())
         if hours >= 1 && hours <= 24 {
@@ -108,175 +113,18 @@ public enum ChatGPTUsageDecoder {
     }
 
     private static func parseResetDate(_ dict: [String: Any], now: Date) -> Date? {
-        let raw = dict["reset_at"] ?? dict["resets_at"]
-        if let ts = number(raw), ts > 1_000_000_000 {
-            // Handle both seconds and milliseconds defensively.
-            let seconds = ts > 10_000_000_000 ? ts / 1000.0 : ts
-            return Date(timeIntervalSince1970: seconds)
-        }
-        if let str = raw as? String {
-            let isoFrac = ISO8601DateFormatter()
-            isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            if let d = isoFrac.date(from: str) { return d }
-            let iso = ISO8601DateFormatter()
-            iso.formatOptions = [.withInternetDateTime]
-            if let d = iso.date(from: str) { return d }
-        }
+        if let date = LimitValue.date(dict["reset_at"] ?? dict["resets_at"]) { return date }
         if let after = number(dict["reset_after_seconds"]), after > 0 {
             return now.addingTimeInterval(after)
         }
         return nil
     }
 
-    private static func number(_ value: Any?) -> Double? {
-        if let d = value as? Double { return d }
-        if let i = value as? Int { return Double(i) }
-        if let n = value as? NSNumber { return n.doubleValue }
-        return nil
-    }
+    private static func number(_ value: Any?) -> Double? { LimitValue.number(value) }
 
     private static func formatPlanLabel(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
         return trimmed.prefix(1).uppercased() + trimmed.dropFirst().lowercased()
-    }
-}
-
-/// Live ChatGPT usage client backed by an isolated `WKWebsiteDataStore` login
-/// (same architecture as `LiveAccountUsageClient` for Claude).
-///
-/// Replay flow:
-///   1. Sends first-party cookies to `chatgpt.com/api/auth/session` to fetch a
-///      short-lived in-memory bearer token (never written to disk).
-///   2. Calls the discovered usage endpoint (defaulting to
-///      `https://chatgpt.com/backend-api/wham/usage`) with cookies + bearer token.
-///   3. Falls back to the last recent WebView-captured usage on transient errors.
-public struct LiveChatGPTUsageClient: ProviderUsageClient {
-    public let provider: AIProvider = .chatgpt
-    public static let defaultUsageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
-    public static let sessionURL = URL(string: "https://chatgpt.com/api/auth/session")!
-
-    private let session: any AccountSessionProviding
-    private let endpoint: (any AccountEndpointProviding)?
-    private let captured: (any ProviderCapturedUsageProviding)?
-    private let urlSession: URLSession
-    private let extraHeaders: [String: String]
-    private let capturedMaxAge: TimeInterval
-    private let decode: @Sendable (Data) -> ProviderUsage?
-    private let onAuthResult: (@Sendable (Bool) -> Void)?
-
-    private static let maxResponseBytes = 1_000_000
-
-    public init(
-        session: any AccountSessionProviding,
-        endpoint: (any AccountEndpointProviding)? = nil,
-        captured: (any ProviderCapturedUsageProviding)? = nil,
-        urlSession: URLSession = .shared,
-        extraHeaders: [String: String] = [:],
-        capturedMaxAge: TimeInterval = 600,
-        decode: @escaping @Sendable (Data) -> ProviderUsage? = { ChatGPTUsageDecoder.decode($0) },
-        onAuthResult: (@Sendable (Bool) -> Void)? = nil
-    ) {
-        self.session = session
-        self.endpoint = endpoint
-        self.captured = captured
-        self.urlSession = urlSession
-        self.extraHeaders = extraHeaders
-        self.capturedMaxAge = capturedMaxAge
-        self.decode = decode
-        self.onAuthResult = onAuthResult
-    }
-
-    public var isAvailable: Bool {
-        get async { await session.isLoggedIn }
-    }
-
-    public func currentUsage() async throws -> ProviderUsage? {
-        let targetURL: URL
-        let method: String
-        if let info = await endpoint?.usageEndpoint(),
-           let resolved = info.resolvedURL,
-           ChatGPTHosts.isFirstParty(url: resolved) {
-            targetURL = resolved
-            method = info.method
-        } else {
-            targetURL = Self.defaultUsageURL
-            method = "GET"
-        }
-
-        guard let host = targetURL.host,
-              let cookieHeader = await session.cookieHeader(for: host), !cookieHeader.isEmpty else {
-            return nil
-        }
-
-        // ChatGPT backend-api endpoints expect the bearer accessToken from
-        // /api/auth/session alongside the session cookies.
-        let bearerToken = await fetchSessionAccessToken(cookieHeader: cookieHeader)
-
-        var request = URLRequest(url: targetURL)
-        request.httpMethod = method
-        request.timeoutInterval = 15
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("UsageMeter/1.0", forHTTPHeaderField: "User-Agent")
-        if let bearerToken, !bearerToken.isEmpty {
-            request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
-        }
-        for (key, value) in extraHeaders {
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await urlSession.data(for: request)
-        } catch {
-            return await capturedFallback()
-        }
-
-        guard let http = response as? HTTPURLResponse else {
-            return await capturedFallback()
-        }
-        if http.statusCode == 401 {
-            onAuthResult?(false)
-            return nil
-        }
-        if http.statusCode == 403 {
-            return await capturedFallback()
-        }
-        guard (200...299).contains(http.statusCode) else {
-            return await capturedFallback()
-        }
-        guard data.count <= Self.maxResponseBytes, let usage = decode(data) else {
-            return await capturedFallback()
-        }
-        onAuthResult?(true)
-        return usage
-    }
-
-    private func fetchSessionAccessToken(cookieHeader: String) async -> String? {
-        var req = URLRequest(url: Self.sessionURL)
-        req.httpMethod = "GET"
-        req.timeoutInterval = 10
-        req.cachePolicy = .reloadIgnoringLocalCacheData
-        req.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        for (key, value) in extraHeaders {
-            req.setValue(value, forHTTPHeaderField: key)
-        }
-        guard let (data, response) = try? await urlSession.data(for: req),
-              let http = response as? HTTPURLResponse,
-              (200...299).contains(http.statusCode),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = json["accessToken"] as? String, !token.isEmpty else {
-            return nil
-        }
-        return token
-    }
-
-    private func capturedFallback() async -> ProviderUsage? {
-        guard let captured else { return nil }
-        return await captured.recentCapturedUsage(maxAge: capturedMaxAge)
     }
 }

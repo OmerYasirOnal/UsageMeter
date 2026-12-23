@@ -9,14 +9,15 @@ import Foundation
         let data = Fixture.data("session_basic", "jsonl")
         let records = parser.parse(data: data, projectID: "proj", source: "session_basic.jsonl")
 
-        // req_1, req_2, req_1(dup), u_3, req_syn — user/malformed/sidechain/blank excluded.
-        #expect(records.count == 5)
+        // req_1, req_2, req_1(dup), u_3, req_syn — req_side — user/malformed/blank excluded.
+        #expect(records.count == 6)
     }
 
-    @Test func skipsSidechainRecords() {
+    /// Subagent work is billed against the same limits as the main thread.
+    @Test func countsSidechainRecords() {
         let data = Fixture.data("session_basic", "jsonl")
         let records = parser.parse(data: data, projectID: "proj")
-        #expect(records.contains { $0.id == "req_side" } == false)
+        #expect(records.contains { $0.id == "req_side" })
     }
 
     @Test func neverReadsNonUsageRecords() {
@@ -63,7 +64,7 @@ import Foundation
     @Test func parsesFromFileURL() {
         let url = Fixture.url("session_basic", "jsonl")
         let records = parser.parse(fileAt: url, projectID: "proj")
-        #expect(records.count == 5)
+        #expect(records.count == 6)
     }
 
     @Test func syntheticModelMapsToUnknown() throws {

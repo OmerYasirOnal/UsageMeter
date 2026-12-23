@@ -22,23 +22,3 @@ public struct LocalOnlyProviderUsageClient: ProviderUsageClient {
 
     public func currentUsage() async throws -> ProviderUsage? { nil }
 }
-
-/// Supplies a recently captured `ProviderUsage` from a login WebView (resilience
-/// fallback if headless replay hits a transient error).
-public protocol ProviderCapturedUsageProviding: Sendable {
-    func recentCapturedUsage(maxAge: TimeInterval) async -> ProviderUsage?
-}
-
-/// First-party hosts allowed for ChatGPT session cookies and endpoints.
-public enum ChatGPTHosts {
-    public static let allowed = ["chatgpt.com", "chat.openai.com", "openai.com"]
-
-    public static func isFirstParty(_ host: String?) -> Bool {
-        guard let host = host?.lowercased() else { return false }
-        return allowed.contains { host == $0 || host.hasSuffix("." + $0) }
-    }
-
-    public static func isFirstParty(url: URL) -> Bool {
-        isFirstParty(url.host)
-    }
-}

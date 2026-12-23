@@ -24,7 +24,7 @@ import Foundation
         })
     }
 
-    @Test func findsSessionFilesAndSkipsSubagents() throws {
+    @Test func findsSessionAndSubagentFiles() throws {
         let root = try makeTempRoot()
         defer { try? fm.removeItem(at: root) }
         try write("{}", to: root.appendingPathComponent("projA/session1.jsonl"))
@@ -34,7 +34,8 @@ import Foundation
 
         let files = ProjectScanner().scan(roots: [root])
         let names = Set(files.map { $0.url.lastPathComponent })
-        #expect(names == ["session1.jsonl", "session2.jsonl"])
+        #expect(names == ["session1.jsonl", "session2.jsonl", "sub.jsonl"])
+        #expect(files.filter { ScannedFile.isSubagentPath($0.path) }.count == 1)
         #expect(files.contains { $0.projectID == "projA" })
         #expect(files.contains { $0.projectID == "projB" })
     }

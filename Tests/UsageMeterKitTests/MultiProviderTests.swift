@@ -99,6 +99,13 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertNil(AntigravityUsageDecoder.decode(Data(json.utf8)))
     }
 
+    func testAntigravityKeepsGoodBucketsNextToMalformedOnes() {
+        let json = """
+        {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":7},{"id":"gemini-5h","window":"5h","remaining_fraction":0.5}]}]}}}
+        """
+        XCTAssertEqual(AntigravityUsageDecoder.decode(Data(json.utf8))?.metrics.count, 1)
+    }
+
     // MARK: - ChatGPTUsageDecoder
 
     func testChatGPTDecodesWhamUsageSchema() {
@@ -188,7 +195,7 @@ final class MultiProviderTests: XCTestCase {
         let provider: AIProvider
         var isAvailable: Bool { get async { true } }
         func currentUsage() async throws -> ProviderUsage? {
-            throw AccountUsageError.network("boom")
+            throw URLError(.badServerResponse)
         }
     }
 
@@ -215,8 +222,8 @@ final class MultiProviderTests: XCTestCase {
             configuration: EngineConfiguration(projectRoots: [tmp]),
             recordStore: UsageStore(directory: tmp),
             statusStore: StatusStore(directory: tmp),
-            chatGPTClient: FailingProviderClient(provider: .chatgpt),
-            antigravityClient: StaticProviderClient(provider: .antigravity, usage: agyUsage)
+            providerClients: [FailingProviderClient(provider: .chatgpt),
+                              StaticProviderClient(provider: .antigravity, usage: agyUsage)]
         )
 
         let snap = await engine.refreshAll()
@@ -244,42 +251,6 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertEqual(spans[0].filledEndDeg(fraction: 0.5), 30, accuracy: 0.001)
         XCTAssertEqual(spans[0].filledEndDeg(fraction: 1.0), -18, accuracy: 0.001)
         XCTAssertEqual(spans[0].filledEndDeg(fraction: 1.5), -18, accuracy: 0.001)
-    }
-
-    // MARK: - Composite zero-login fallback
-
-    private struct StaticAccountClient: AccountUsageClient {
-        let usage: AccountUsage?
-        var isAuthenticated: Bool { get async { usage != nil } }
-        func currentUsage() async throws -> AccountUsage? { usage }
-    }
-
-    private struct StubCodexAuth: CodexAuthProviding {
-        let creds: CodexAuthCredentials?
-        let fallback: ProviderUsage?
-        func credentials() async -> CodexAuthCredentials? { creds }
-        func fallbackSessionUsage() async -> ProviderUsage? { fallback }
-    }
-
-    func testCompositeAccountClientFallsBackToSecondClient() async throws {
-        let fallback = AccountUsage(session: UsageMetric(percent: 45))
-        let composite = CompositeAccountUsageClient(clients: [
-            LocalOnlyAccountUsageClient(),
-            StaticAccountClient(usage: fallback)
-        ])
-        let usage = try await composite.currentUsage()
-        XCTAssertEqual(usage?.session?.displayPercent, 45)
-    }
-
-    func testCodexOAuthClientUsesSessionFallbackWhenNoCredentials() async throws {
-        let sessionUsage = ProviderUsage(
-            provider: .chatgpt,
-            planLabel: "Plus",
-            metrics: [ProviderLimitMetric(id: "chatgpt-primary", label: "5-Hour Limit", metric: UsageMetric(percent: 72))]
-        )
-        let client = CodexOAuthChatGPTClient(authProvider: StubCodexAuth(creds: nil, fallback: sessionUsage))
-        let result = try await client.currentUsage()
-        XCTAssertEqual(result?.metrics.first?.metric.displayPercent, 72)
     }
 
     // MARK: - OptimizationAdvisor
@@ -348,17 +319,19 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertEqual(report.totalMCPCount, 4) // filesystem + github (claude), github + postgres (codex)
         XCTAssertEqual(report.totalSkillCount, 3)
         XCTAssertEqual(report.duplicateMCPNames, ["github"])
-        XCTAssertGreaterThan(report.estimatedSessionOverheadTokens, 0)
+        // A session loads one tool's configuration, so providers are never summed.
+        XCTAssertEqual(report.estimatedOverheadTokens(for: .claude), 2 * 1_500)
+        XCTAssertEqual(report.estimatedOverheadTokens(for: .chatgpt), 2 * 1_500 + 120)
 
         let bigReport = ConfigAuditReport(
             mcpServers: (0..<10).map { DiscoveredMCPServer(name: "mcp-\($0)", source: .claude) },
             skillDirectories: [SkillDirectorySummary(label: "Shared", count: 25)]
         )
-        let insights = OptimizationAdvisor.analyze(snapshot: EngineSnapshot(configAudit: bigReport))
-        XCTAssertTrue(insights.contains { $0.category == .config && $0.severity == .action })
+        let insights = OptimizationAdvisor.analyze(snapshot: .empty, configAudit: bigReport)
+        XCTAssertTrue(insights.contains { $0.category == .config && $0.severity == .tip })
     }
 
-    // MARK: - ModelDisplayName & CodexLocalUsageScanner
+    // MARK: - ModelDisplayName
 
     func testModelDisplayNamePreservesExactVersions() {
         XCTAssertEqual(ModelDisplayName.normalizeID("claude-opus-5-5-20260401"), "claude-opus-5-5")
@@ -368,59 +341,9 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertEqual(ModelDisplayName.format("claude-sonnet-4-6"), "Claude Sonnet 4.6")
         XCTAssertEqual(ModelDisplayName.format("gpt-6.3-astra"), "GPT-6.3 Astra")
         XCTAssertEqual(ModelDisplayName.format("gpt-6-luna"), "GPT-6 Luna")
-    }
-
-    func testCodexLocalUsageScannerAggregatesExactModelsAndDeduplicates() throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let sessionDir = tmp.appendingPathComponent("sessions/2026/12/22", isDirectory: true)
-        try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
-
-        let jsonl = """
-        {"timestamp":"2026-12-22T10:00:00Z","type":"turn_context","payload":{"model":"gpt-6.3-astra"}}
-        {"timestamp":"2026-12-22T10:01:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1000},"last_token_usage":{"input_tokens":800,"cached_input_tokens":600,"cache_write_input_tokens":100,"output_tokens":200,"total_tokens":1000}}}}
-        {"timestamp":"2026-12-22T10:01:01Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1000},"last_token_usage":{"input_tokens":800,"cached_input_tokens":600,"cache_write_input_tokens":100,"output_tokens":200,"total_tokens":1000}}}}
-        {"timestamp":"2026-12-22T11:00:00Z","type":"turn_context","payload":{"model":"gpt-6-luna"}}
-        {"timestamp":"2026-12-22T11:01:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1500},"last_token_usage":{"input_tokens":400,"cached_input_tokens":100,"cache_write_input_tokens":0,"output_tokens":100,"total_tokens":500}}}}
-        """
-        try jsonl.write(to: sessionDir.appendingPathComponent("rollout-test.jsonl"), atomically: true, encoding: .utf8)
-
-        let stats = CodexLocalUsageScanner.scan(codexDir: tmp)
-        XCTAssertNotNil(stats)
-        XCTAssertEqual(stats?.sessionCount, 1)
-        XCTAssertEqual(stats?.recordCount, 2) // duplicate total_tokens=1000 skipped
-        XCTAssertEqual(stats?.byExactModel.count, 2)
-        XCTAssertEqual(stats?.byExactModel[0].displayName, "GPT-6.3 Astra")
-        XCTAssertEqual(stats?.byExactModel[0].usage.inputTokens, 200) // 800 - 600 cached
-        XCTAssertEqual(stats?.byExactModel[0].usage.cacheReadTokens, 600)
-        XCTAssertEqual(stats?.byExactModel[1].displayName, "GPT-6 Luna")
-    }
-
-    // MARK: - LocalClaudeLimitsClient (zero Keychain)
-
-    func testLocalClaudeLimitsClientDecodesStatuslineFile() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let json = """
-        {"five_hour":{"used_percentage":23.5,"resets_at":1798000000},"seven_day":{"used_percentage":59,"resets_at":1798012800}}
-        """
-        try json.write(to: tmp.appendingPathComponent(".statusline-limits.json"), atomically: true, encoding: .utf8)
-
-        let client = LocalClaudeLimitsClient(claudeDirectory: { tmp })
-        let available = await client.isAuthenticated
-        XCTAssertTrue(available)
-        let usage = try await client.currentUsage()
-        XCTAssertEqual(usage?.session?.displayPercent, 24)
-        XCTAssertEqual(usage?.session?.resetsAt, Date(timeIntervalSince1970: 1_798_000_000))
-        XCTAssertEqual(usage?.weekly?.displayPercent, 59)
-        XCTAssertEqual(usage?.weekly?.resetsAt, Date(timeIntervalSince1970: 1_798_012_800))
-    }
-
-    func testLocalClaudeLimitsClientReturnsNilWhenMissing() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let client = LocalClaudeLimitsClient(claudeDirectory: { tmp })
-        let available = await client.isAuthenticated
-        XCTAssertFalse(available)
-        let usage = try await client.currentUsage()
-        XCTAssertNil(usage)
+        for alias in ["us.anthropic.claude-opus-4-6-20251101-v1:0", "anthropic.claude-opus-4-6",
+                      "claude-opus-4-6@20251101", "claude-opus-4-6[1m]", "anthropic/claude-opus-4-6"] {
+            XCTAssertEqual(ModelDisplayName.normalizeID(alias), "claude-opus-4-6", alias)
+        }
     }
 }

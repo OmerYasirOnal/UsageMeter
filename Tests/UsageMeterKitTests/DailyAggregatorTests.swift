@@ -25,12 +25,12 @@ import Foundation
         let records = parser.parse(data: Fixture.data("session_basic", "jsonl"), projectID: "proj")
         let stats = makeAggregator().aggregate(records: records, now: TestTime.date("2026-06-30T15:00:00.000Z"))
 
-        #expect(stats.recordCount == 4) // dedup removed the duplicate req_1
-        // 1350 (opus) + 30 (sonnet) + 2000 (haiku) + 5 (synthetic) = 3385
-        #expect(stats.total.totalTokens == 3385)
-        // Opus reflects only the first req_1, not the 999-token duplicate.
+        #expect(stats.recordCount == 5) // dedup removed the duplicate req_1
+        // 1350 (opus) + 20000 (opus subagent) + 30 (sonnet) + 2000 (haiku) + 5 (synthetic)
+        #expect(stats.total.totalTokens == 23_385)
+        // Opus reflects the subagent and only the first req_1, not the 999-token duplicate.
         let opus = stats.byModel.first { $0.family == .opus }
-        #expect(opus?.usage.totalTokens == 1350)
+        #expect(opus?.usage.totalTokens == 21_350)
     }
 
     @Test func todayBucketUsesAggregatorCalendar() {

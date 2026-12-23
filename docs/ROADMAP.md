@@ -1,5 +1,11 @@
 # UsageMeter — Post-v1.0 Roadmap (2026-07-03)
 
+> **Update 2026-12-23 (1.4.0).** Items about the claude.ai login, cookie replay and the
+> OAuth endpoint (4, 7, 12, 14) are closed: Claude limits now come from Claude Code's
+> status line. "No multi-provider support" was reversed; Codex and AGY are supported.
+> Open ideas: keep all-time totals after Claude Code deletes old logs, read Codex's
+> compressed sessions, localization (item 15).
+
 UsageMeter v1.0.0 is live on every channel: the notarized full variant on GitHub + Homebrew, and the local-only variant WAITING_FOR_REVIEW on the Mac App Store with auto-release. The next 8 weeks are about three things, in order: don't lose what we have (process + risk hardening), convert the one-time launch window (Apple approval fires the starting gun), and then deepen the product where it's uniquely valuable (limit history + pacing).
 
 ## Now (next 1-2 weeks)

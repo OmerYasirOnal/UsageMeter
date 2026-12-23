@@ -34,15 +34,14 @@ xcodeproj:
 
 # Launch with synthetic, PII-free data for screenshots.
 demo: app
-	@pkill -f "UsageMeter.app/Contents/MacOS/UsageMeter" 2>/dev/null || true
 	@USAGEMETER_DEMO=1 "$(CURDIR)/UsageMeter.app/Contents/MacOS/UsageMeter" >/dev/null 2>&1 &
-	@echo "✓ Demo launched — click the gauge in the menu bar, then 'Dashboard'. (Fake data.)"
+	@echo "✓ Demo launched — click the gauge in the menu bar, then 'Dashboard'. (Fake data. Quit it from its menu.)"
 
 # Build and install into /Applications (so it lives like a normal app).
 install: app
 	rm -rf /Applications/UsageMeter.app
 	cp -R UsageMeter.app /Applications/UsageMeter.app
-	@echo "✓ Installed to /Applications/UsageMeter.app — launch from Spotlight or Finder."
+	@echo "✓ Installed to /Applications/UsageMeter.app: launch from Spotlight or Finder."
 
 clean:
 	rm -rf .build UsageMeter.app

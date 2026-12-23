@@ -1,0 +1,130 @@
+import AppKit
+import UsageMeterKit
+
+/// What exists on this Mac for each provider. Refreshed with every data refresh;
+/// checks file presence only, never contents of credential files.
+struct ToolStatus: Equatable {
+    var bridge: StatusLineBridge.State = .claudeCodeMissing
+    /// Some status line (ours or the user's own) already saves Claude's limits.
+    var claudeLimitsFile = false
+    var codexFolder = false
+    var codexSignedIn = false
+    var codexCLI = false
+    var antigravityCLI = false
+}
+
+/// What to show for one provider: numbers, or the one thing standing in the way.
+enum ProviderState: Equatable {
+    case live(ProviderUsage)
+    case loading
+    /// Claude: the status line isn't connected yet.
+    case needsConnection(replacesStatusLine: Bool)
+    case needsFolderAccess
+    case needsSignIn
+    case notInstalled
+    /// Set up, but there is no reading for the current window yet.
+    case waiting
+    case settingsUnreadable
+}
+
+extension AppModel {
+    static var supportedProviders: [AIProvider] {
+        #if APPSTORE
+        [.claude, .chatgpt]   // the sandbox can't run the `agy` command
+        #else
+        AIProvider.allCases
+        #endif
+    }
+
+    /// Providers on screen, in the menu bar and in the engine. Until the user
+    /// chooses, a provider appears when its tool is found.
+    var visibleProviders: [AIProvider] {
+        Self.supportedProviders.filter(isVisible)
+    }
+
+    func isVisible(_ provider: AIProvider) -> Bool {
+        if DemoData.isEnabled { return snapshot.limits(for: provider) != nil || provider == .claude }
+        return settings.providerVisibility[provider] ?? isDetected(provider)
+    }
+
+    private func isDetected(_ provider: AIProvider) -> Bool {
+        switch provider {
+        case .claude: return true
+        case .chatgpt: return tools.codexFolder
+        case .antigravity: return tools.antigravityCLI
+        }
+    }
+
+    func state(of provider: AIProvider) -> ProviderState {
+        if let usage = snapshot.limits(for: provider) { return .live(usage) }
+        #if APPSTORE
+        let granted = provider == .claude ? ClaudeFolderAccess.isGranted : CodexFolderAccess.isGranted
+        return granted ? .waiting : .needsFolderAccess
+        #else
+        switch provider {
+        case .claude:
+            // A status line of the user's own may already save limits, but maybe
+            // not lately or not all of them, so without a reading offer to connect.
+            if !hasCompletedFirstRefresh, tools.claudeLimitsFile { return .loading }
+            switch tools.bridge {
+            case .claudeCodeMissing: return .notInstalled
+            case .settingsUnreadable: return .settingsUnreadable
+            case .notInstalled(let existing): return .needsConnection(replacesStatusLine: existing)
+            case .installed: return .waiting
+            }
+        case .chatgpt:
+            if !tools.codexFolder { return tools.codexCLI ? .needsSignIn : .notInstalled }
+            if !hasCompletedFirstRefresh { return .loading }
+            return tools.codexSignedIn || snapshot.codexLocal?.hasData == true || !tools.codexCLI ? .waiting : .needsSignIn
+        case .antigravity:
+            if !tools.antigravityCLI { return .notInstalled }
+            return hasCompletedFirstRefresh ? .needsSignIn : .loading
+        }
+        #endif
+    }
+
+    #if !APPSTORE
+    private var bridge: StatusLineBridge {
+        StatusLineBridge(claudeDirectory: ClaudeFolderAccess.realHomeDirectory
+            .appendingPathComponent(".claude", isDirectory: true))
+    }
+
+    /// Adds UsageMeter to Claude Code's status line (keeping the user's own), or
+    /// removes it again. Only ever runs from an explicit click.
+    func setClaudeConnected(_ connected: Bool) async {
+        providerNotice = nil
+        do {
+            if connected { try bridge.install() } else { try bridge.uninstall() }
+        } catch {
+            providerNotice = error.localizedDescription
+        }
+        await limitsSourceChanged(.claude)
+    }
+
+    func signIn(_ provider: AIProvider) async {
+        guard signingInProvider == nil else { return }
+        providerNotice = nil
+        setSigningIn(provider)
+        providerNotice = await BrowserSignIn.run(provider)
+        setSigningIn(nil)
+        if providerNotice == nil { await limitsSourceChanged(provider) }
+    }
+    #endif
+
+    nonisolated static func readToolStatus(claude: URL?, codex: URL?) -> ToolStatus {
+        let fileManager = FileManager.default
+        func exists(_ url: URL?, _ name: String = "") -> Bool {
+            url.map { fileManager.fileExists(atPath: name.isEmpty ? $0.path : $0.appendingPathComponent(name).path) } ?? false
+        }
+        var status = ToolStatus()
+        if let claude { status.bridge = StatusLineBridge(claudeDirectory: claude).state }
+        status.claudeLimitsFile = LocalClaudeLimitsClient.fileNames.contains { exists(claude, $0) }
+        status.codexFolder = exists(codex)
+        #if !APPSTORE
+        status.codexSignedIn = exists(codex, "auth.json")
+        status.codexCLI = CommandLineTool.locate("codex") != nil
+        status.antigravityCLI = CommandLineTool.locate("agy") != nil
+        #endif
+        return status
+    }
+}

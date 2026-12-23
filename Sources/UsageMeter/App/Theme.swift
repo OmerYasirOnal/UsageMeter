@@ -117,6 +117,15 @@ enum Theme {
         }
     }
 
+    /// The provider's own color until its limit gets close.
+    static func limitColor(_ provider: AIProvider, _ percent: Double) -> Color {
+        switch percent {
+        case 90...: return danger
+        case 75..<90: return warning
+        default: return providerColor(provider)
+        }
+    }
+
     /// Fixed-order categorical color for model-family IDENTITY (which model),
     /// not magnitude — the one deliberate departure from Kiln's single data
     /// hue. Order is fixed (ModelFamily's declared case order) and never
@@ -234,7 +243,7 @@ struct SampleDataBanner: View {
     private var banner: some View {
         HStack(spacing: 7) {
             Image(systemName: "wand.and.stars")
-            Text("Sample data — for preview only")
+            Text("Sample data, for preview only")
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

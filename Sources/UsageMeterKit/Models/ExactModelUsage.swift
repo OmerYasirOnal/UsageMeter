@@ -47,6 +47,37 @@ public struct ExactModelUsage: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// One day of one exact model version.
+public struct DayExactModelUsage: Codable, Sendable, Equatable {
+    public var day: String          // "yyyy-MM-dd", local calendar
+    public var modelID: String
+    public var usage: TokenUsage
+    public var recordCount: Int
+
+    public init(day: String, modelID: String, usage: TokenUsage, recordCount: Int) {
+        self.day = day
+        self.modelID = modelID
+        self.usage = usage
+        self.recordCount = recordCount
+    }
+}
+
+struct DayExactModelAccumulator {
+    private var storage: [String: [String: DayExactModelUsage]] = [:]
+
+    mutating func add(day: String, modelID: String, usage: TokenUsage, count: Int = 1) {
+        var bucket = storage[day]?[modelID]
+            ?? DayExactModelUsage(day: day, modelID: modelID, usage: .zero, recordCount: 0)
+        bucket.usage += usage
+        bucket.recordCount += count
+        storage[day, default: [:]][modelID] = bucket
+    }
+
+    var buckets: [DayExactModelUsage] {
+        storage.values.flatMap(\.values).sorted { ($0.day, $0.modelID) < ($1.day, $1.modelID) }
+    }
+}
+
 /// Local session analytics for an external provider (e.g. Codex / ChatGPT).
 public struct ProviderLocalStats: Codable, Sendable, Equatable {
     public var provider: AIProvider
@@ -56,6 +87,10 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
     public var byExactModel: [ExactModelUsage]
     public var sessionCount: Int
     public var recordCount: Int
+    public var dailyByExactModel: [DayExactModelUsage]
+    /// Sessions the provider's CLI has compressed before UsageMeter could read
+    /// them; their tokens are missing from the totals and the UI says so.
+    public var unreadableSessionCount: Int
 
     public init(
         provider: AIProvider,
@@ -64,8 +99,12 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
         byDay: [DailyUsage] = [],
         byExactModel: [ExactModelUsage] = [],
         sessionCount: Int = 0,
-        recordCount: Int = 0
+        recordCount: Int = 0,
+        dailyByExactModel: [DayExactModelUsage] = [],
+        unreadableSessionCount: Int = 0
     ) {
+        self.dailyByExactModel = dailyByExactModel
+        self.unreadableSessionCount = unreadableSessionCount
         self.provider = provider
         self.total = total
         self.today = today
@@ -81,17 +120,20 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
 /// Normalizes raw model strings into clean, version-preserving identifiers and
 /// display labels so "Claude Opus 5.5" and "Claude Opus 5.6" stay distinct.
 public enum ModelDisplayName {
-    /// Strip trailing 8-digit release dates (`-20251101`) while keeping major/minor
-    /// version numbers intact (`claude-opus-4-6-20251101` → `claude-opus-4-6`).
+    /// Reduce provider-specific spellings of one model to a single id while
+    /// keeping its version: `claude-opus-4-6-20251101`, Bedrock's
+    /// `us.anthropic.claude-opus-4-6-20251101-v1:0`, Vertex's
+    /// `claude-opus-4-6@20251101` and Claude Code's `claude-opus-4-6[1m]` all
+    /// become `claude-opus-4-6`.
     public static func normalizeID(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "unknown" }
-        let lower = trimmed.lowercased()
-        // Strip trailing "-YYYYMMDD" (8 digits) if present.
-        if let range = lower.range(of: #"-\d{8}$"#, options: .regularExpression) {
-            return String(lower[..<range.lowerBound])
+        var id = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !id.isEmpty else { return "unknown" }
+        if let slash = id.lastIndex(of: "/") { id = String(id[id.index(after: slash)...]) }
+        for pattern in [#"^([a-z-]+\.)?anthropic\."#, #"\[[^\]]*\]$"#, #"-v\d+(:\d+)?$"#,
+                        #"@.*$"#, #"-\d{8}$"#, #"-\d{4}-\d{2}-\d{2}$"#] {
+            id = id.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
         }
-        return lower
+        return id.isEmpty ? "unknown" : id
     }
 
     /// Format a raw or normalized model identifier into a crisp human label.

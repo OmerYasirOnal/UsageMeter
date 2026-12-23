@@ -21,11 +21,37 @@ enum DemoData {
     static func snapshot(now: Date = Date()) -> EngineSnapshot {
         EngineSnapshot(
             claudeCode: claudeCode(now: now),
+            codexLocal: codexLocal(now: now),
             status: ServiceStatus(indicator: .none, description: "All Systems Operational", fetchedAt: now),
             account: account(now: now),
             chatGPT: chatGPT(now: now),
             antigravity: antigravity(now: now),
             lastUpdated: now)
+    }
+
+    static let configAudit = ConfigAuditReport(
+        mcpServers: [
+            DiscoveredMCPServer(name: "github", source: .claude),
+            DiscoveredMCPServer(name: "postgres", source: .claude),
+            DiscoveredMCPServer(name: "github", source: .chatgpt)
+        ],
+        skillDirectories: [SkillDirectorySummary(label: "Claude skills", count: 12, source: .claude)]
+    )
+
+    /// Codex history shaped like the Claude one, about a sixth of its size.
+    private static func codexLocal(now: Date) -> ProviderLocalStats {
+        func scaled(_ u: TokenUsage) -> TokenUsage {
+            TokenUsage(inputTokens: u.inputTokens, cacheReadTokens: u.cacheReadTokens / 6, outputTokens: u.outputTokens / 9)
+        }
+        let claude = claudeCode(now: now)
+        let byDay = claude.byDay.map { DailyUsage(day: $0.day, usage: scaled($0.usage), estimatedCost: nil) }
+        let daily = byDay.map { DayExactModelUsage(day: $0.day, modelID: "gpt-6-astra", usage: $0.usage, recordCount: 24) }
+        let total = scaled(claude.total)
+        return ProviderLocalStats(
+            provider: .chatgpt, total: total, today: scaled(claude.today), byDay: byDay,
+            byExactModel: [ExactModelUsage(provider: .chatgpt, modelID: "gpt-6-astra", displayName: "GPT-6 Astra",
+                                           usage: total, recordCount: 24 * byDay.count)],
+            sessionCount: 52, recordCount: 24 * byDay.count, dailyByExactModel: daily)
     }
 
     private static func chatGPT(now: Date) -> ProviderUsage? {
@@ -87,7 +113,6 @@ enum DemoData {
             weekly: UsageMetric(percent: 18, resetsAt: now.addingTimeInterval(3 * 86_400 + 4 * 3600)),
             weeklyOpus: UsageMetric(percent: 31, resetsAt: now.addingTimeInterval(3 * 86_400 + 4 * 3600)),
             weeklyFable: UsageMetric(percent: 6, resetsAt: now.addingTimeInterval(3 * 86_400 + 4 * 3600)),
-            spend: SpendInfo(usedMinor: 0, currency: "USD", exponent: 2, canPurchaseCredits: true),
             fetchedAt: now)
         #endif
     }
@@ -186,12 +211,27 @@ enum DemoData {
                           estimatedCost: calc.cost(usage: slice(today, 0.19), family: .sonnet))
         ]
 
+        // Exact versions: the same split every day, so every range adds up.
+        let versions: [(id: String, name: String, share: Double)] = [
+            ("claude-opus-5-6", "Claude Opus 5.6", 0.5), ("claude-fable-5-2", "Claude Fable 5.2", 0.27),
+            ("claude-sonnet-5-6", "Claude Sonnet 5.6", 0.17), ("claude-haiku-5-5", "Claude Haiku 5.5", 0.06)
+        ]
+        let dailyByExactModel = byDay.flatMap { day in
+            versions.map { DayExactModelUsage(day: day.day, modelID: $0.id, usage: slice(day.usage, $0.share),
+                                              recordCount: max(1, Int(65 * $0.share))) }
+        }
+        let byExactModel = versions.map {
+            ExactModelUsage(provider: .claude, modelID: $0.id, displayName: $0.name, usage: slice(total, $0.share),
+                            recordCount: Int(9_842 * $0.share), topProjects: ["usage-meter", "web-platform"])
+        }
+
         return ClaudeCodeStats(
             total: total,
             totalEstimatedCost: calc.cost(usage: total, family: .opus),
             today: today,
             todayEstimatedCost: calc.cost(usage: today, family: .opus),
             byModel: byModel,
+            byExactModel: byExactModel,
             byProject: byProject,
             byDay: byDay,
             byProjectModel: byProjectModel,
@@ -201,6 +241,10 @@ enum DemoData {
                                     end: now.addingTimeInterval(4 * 3600),
                                     usage: today, estimatedCost: calc.cost(usage: today, family: .opus),
                                     isActive: true),
-            dailyByModel: dailyByModel)
+            intradayProfile: IntradayProfile(
+                cumulativeFraction: (0...24).map { min(1, max(0, (Double($0) - 7) / 15)) },
+                dispersion: Array(repeating: 0.12, count: 25), dayCount: 40),
+            dailyByModel: dailyByModel,
+            dailyByExactModel: dailyByExactModel)
     }
 }

@@ -16,7 +16,7 @@ public struct DailyAggregator: @unchecked Sendable {
     ///   - calendar: calendar used for "today" and per-day grouping. Defaults to
     ///     the current calendar (local time), which matches what a user means by
     ///     "today". Tests pin this for determinism.
-    public init(calculator: CostCalculator, calendar: Calendar = .current) {
+    public init(calculator: CostCalculator, calendar: Calendar = .autoupdatingCurrent) {
         self.calculator = calculator
         self.calendar = calendar
         let formatter = DateFormatter()
@@ -61,6 +61,7 @@ public struct DailyAggregator: @unchecked Sendable {
         var byProjectFamily: [String: [ModelFamily: TokenUsage]] = [:]
         var byDay: [String: TokenUsage] = [:]
         var byDayFamily: [String: [ModelFamily: TokenUsage]] = [:]
+        var byDayExact = DayExactModelAccumulator()
 
         for record in unique {
             let family = record.family
@@ -78,6 +79,7 @@ public struct DailyAggregator: @unchecked Sendable {
             let day = dayFormatter.string(from: record.timestamp)
             byDay[day, default: .zero] += record.usage
             byDayFamily[day, default: [:]][family, default: .zero] += record.usage
+            byDayExact.add(day: day, modelID: exactID, usage: record.usage)
 
             if day == todayString {
                 today += record.usage
@@ -167,7 +169,8 @@ public struct DailyAggregator: @unchecked Sendable {
             recordCount: unique.count,
             activeBlock: activeBlock,
             intradayProfile: IntradayProfile.compute(records: unique, now: now, calendar: calendar),
-            dailyByModel: dailyByModel
+            dailyByModel: dailyByModel,
+            dailyByExactModel: byDayExact.buckets
         )
     }
 }

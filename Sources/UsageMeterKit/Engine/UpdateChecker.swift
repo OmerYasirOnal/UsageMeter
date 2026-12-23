@@ -27,8 +27,21 @@ public struct UpdateChecker: Sendable {
         self.urlSession = urlSession
     }
 
+    public enum Outcome: Equatable, Sendable {
+        case newer(Release)
+        case upToDate
+        case failed
+    }
+
+    /// Compare the newest stable release with the running version. A failure is
+    /// its own outcome so the UI never reports "up to date" while offline.
+    public func check(current: String) async -> Outcome {
+        guard let release = await latestRelease() else { return .failed }
+        return Self.isNewer(release.version, than: current) ? .newer(release) : .upToDate
+    }
+
     /// The newest stable release, or nil (also on any failure).
-    public func latestRelease() async -> Release? {
+    func latestRelease() async -> Release? {
         var request = URLRequest(url: endpoint)
         request.timeoutInterval = 15
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

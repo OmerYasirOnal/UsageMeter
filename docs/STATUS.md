@@ -1,8 +1,30 @@
 # Project Status & Handoff — UsageMeter
 
-_Last updated: 2026-08-06. Read this first when resuming in a new session._
+_Last updated: 2026-12-23. Read this first when resuming in a new session._
 
 ## ⭐ Resume point (where we left off)
+
+### v1.4.0: made ready for general use (2026-12-23, NOT released)
+On branch `feat/multi-provider-chatgpt-agy`. VERSION and project.yml say 1.4.0 / 12;
+nothing has been published.
+
+- Claude limits now come from Claude Code's documented status line input. The embedded
+  claude.ai login, cookie replay, Keychain and OAuth code are gone; the old session is
+  erased on first launch.
+- ChatGPT (Codex) and AGY are first-class: per-provider state, on/off switches, setup help.
+- Subagent tokens are counted, so totals are higher than in 1.3.
+- The live ChatGPT query is opt-in and off by default.
+- Release builds are universal (Apple silicon and Intel).
+
+Before releasing:
+- [ ] Click through the real app once: Connect/Disconnect Claude Code, sign-in buttons,
+      notifications, exports (checked so far: tests, both builds, rendered screens).
+- [ ] App Store: retake the 2880×1800 screenshots, paste the new listing text, and test
+      the sandboxed build with both folder grants.
+- [ ] Decide whether the old Firebase project is still running and should be deleted.
+- [ ] Update the Homebrew cask after the GitHub release.
+
+Everything below is history and describes older versions.
 
 ### v1.3.0 — UX professionalism release (2026-08-06, in flight)
 The six-workstream UX pass (plan:

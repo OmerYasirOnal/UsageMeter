@@ -1,25 +1,15 @@
-# App Store — Review Notes & Demo Script
+# App Store: review notes and demo script
 
-Resubmit-ready assets to reduce App Review friction for the **local-only
-`APPSTORE` build**. **Do not edit the currently in-review 1.0.0 (build 7)
-submission** — pulling it resets the queue and reopens the 2.3.1 metadata-mismatch
-risk. Use this only when preparing a resubmit (after a rejection) or the next
-version.
-
-The single most likely rejection for this app is **2.1 (a reviewer opens it on a
-Mac with no Claude Code history and sees an empty app)** and **confusion about what
-it does / whether an account is needed**. The notes below pre-empt both; the demo
-recording removes the empty-state problem entirely.
+For the next submission (1.4.0). The likeliest rejection is a reviewer opening an empty app
+on a Mac without Claude Code, so the notes lead with sample data.
 
 ---
 
 ## 1. Notes for Reviewer (paste into ASC → App Review Information → Notes)
 
 ```
-UsageMeter is a menu-bar utility that shows your own Claude Code usage
-(token counts, estimated API-rate value, per-model/per-project breakdowns)
-read from local log files on this Mac. No account, no login, and no network
-sign-in are required for this build.
+UsageMeter is a menu-bar utility that shows your own Claude Code and Codex
+token usage, read from log files on this Mac. No account or sign-in is needed.
 
 HOW TO SEE A POPULATED APP (no real data needed):
 1. Launch the app — its icon appears in the macOS menu bar (top-right). It has
@@ -29,19 +19,18 @@ HOW TO SEE A POPULATED APP (no real data needed):
    with synthetic example usage so you can review every screen without any
    real Claude Code history on the test device.
 
-ABOUT THE FOLDER-ACCESS PROMPT:
-On first real use the app asks you to grant read access to your "~/.claude"
-folder (a standard sandbox NSOpenPanel, "Grant Access"). This is only so it can
-read Claude Code's local usage logs. It is optional for review — the
-"Show sample data" toggle needs no folder access.
+ABOUT THE FOLDER-ACCESS PROMPTS:
+The app asks for read access to "~/.claude" and, if you use Codex, "~/.codex"
+(standard NSOpenPanel). It reads token usage from the logs there. Access is
+optional for review: "Show sample data" needs no folder.
 
 PRIVACY:
-The app reads only token counts, model names, and timestamps — never message
-or conversation content. Nothing is sent anywhere; there is no server, no
-telemetry, no analytics. App Privacy is correctly declared "Data Not Collected."
+The app keeps only token counts, model names, project folder names and
+timestamps, never message content. Its only network request is to Claude's public
+status page. There is no server or analytics ("Data Not Collected").
 
-UsageMeter is an independent project, not affiliated with or endorsed by
-Anthropic. "Claude" is used only descriptively to name what the app tracks.
+UsageMeter is independent and not affiliated with Anthropic or OpenAI. Their
+product names only describe what the app tracks.
 
 A ~25-second demo screen recording is attached / available at:
 <PASTE UNLISTED VIDEO LINK OR NOTE "attached as App Preview">
@@ -61,14 +50,12 @@ or a fresh user account for a tidy menu bar.
 Setup (PII-free data):
 - Run the store build with sample data on. Either flip **Settings → "Show sample
   data (preview)"**, or launch with the env var: `USAGEMETER_DEMO=1`.
-- Use the Kiln appearance the listing screenshots use (default).
 - Hide personal menu-bar items / use a clean account so nothing identifying is
   in frame.
 
 Shot list:
 1. **(0–4 s)** Menu bar at rest → click the UsageMeter icon. The popover opens
-   showing the session hero, weekly limit, reset countdown, and today's Claude
-   Code tokens + API value.
+   showing the 5-hour countdown and today's tokens.
 2. **(4–10 s)** Point out (cursor move) the "Claude Code — Today" and 5-hour
    block rows — the local-log data this build is about.
 3. **(10–18 s)** Click **Open Dashboard**. Show the usage-history chart, the

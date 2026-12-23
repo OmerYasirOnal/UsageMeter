@@ -106,26 +106,24 @@ struct AnimatedArcGauge: View {
 
 // MARK: - MultiProviderRingView
 
-/// Hero 3-segment circular ring summarizing Claude, ChatGPT, and AGY usage via
-/// `GaugeGeometry.segmentSpans(count: 3, gapDegrees: 20)`. Each arc animates in
-/// with a staggered spring delay and responds smoothly to hover.
+/// Ring summarizing each visible provider's binding limit, one arc per provider.
 struct MultiProviderRingView: View {
-    let claudePercent: Double?
-    let chatGPTPercent: Double?
-    let agyPercent: Double?
+    struct Entry: Equatable {
+        let provider: AIProvider
+        let percent: Double?
+    }
+
+    let entries: [Entry]
     var size: CGFloat = 112
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var animatedFractions: [Double] = [0, 0, 0]
+    @State private var animatedFractions: [AIProvider: Double] = [:]
     @State private var hoveredProvider: AIProvider?
 
-    private static let providers: [AIProvider] = [.claude, .chatgpt, .antigravity]
-    private static let staggerDelays: [Double] = [0.0, 0.08, 0.16]
-    private static let gapDegrees: Double = 20
-    private static let spans = GaugeGeometry.segmentSpans(count: 3, gapDegrees: gapDegrees)
-
-    private var percents: [Double?] {
-        [sanitized(claudePercent), sanitized(chatGPTPercent), sanitized(agyPercent)]
+    private var providers: [AIProvider] { entries.map(\.provider) }
+    private var percents: [Double?] { entries.map { sanitized($0.percent) } }
+    private var spans: [GaugeGeometry.SegmentSpan] {
+        GaugeGeometry.segmentSpans(count: entries.count, gapDegrees: entries.count > 1 ? 20 : 0)
     }
 
     private var lineWidth: CGFloat {
@@ -148,15 +146,10 @@ struct MultiProviderRingView: View {
         activePercents.max()
     }
 
-    private var averagePercent: Double? {
-        guard !activePercents.isEmpty else { return nil }
-        return activePercents.reduce(0, +) / Double(activePercents.count)
-    }
-
     var body: some View {
         ZStack {
-            ForEach(Array(Self.providers.enumerated()), id: \.element.id) { index, provider in
-                let span = Self.spans[index]
+            ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
+                let span = spans[index]
                 let color = Theme.providerColor(provider)
                 let isHovered = hoveredProvider == provider
                 let isDimmed = hoveredProvider != nil && !isHovered
@@ -172,7 +165,7 @@ struct MultiProviderRingView: View {
                 RingArcShape(
                     startDeg: span.startDeg,
                     endDeg: span.endDeg,
-                    fraction: animatedFractions[index]
+                    fraction: animatedFractions[provider] ?? 0
                 )
                 .stroke(
                     color,
@@ -198,9 +191,7 @@ struct MultiProviderRingView: View {
         .onAppear {
             syncAllFractions()
         }
-        .onChange(of: claudePercent) { _, _ in syncFraction(at: 0, value: claudePercent) }
-        .onChange(of: chatGPTPercent) { _, _ in syncFraction(at: 1, value: chatGPTPercent) }
-        .onChange(of: agyPercent) { _, _ in syncFraction(at: 2, value: agyPercent) }
+        .onChange(of: entries) { _, _ in syncAllFractions() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
     }
@@ -245,7 +236,7 @@ struct MultiProviderRingView: View {
 
     private var currentReadout: (title: String, valueText: String, subtitle: String?, accent: Color?) {
         if let hovered = hoveredProvider,
-           let index = Self.providers.firstIndex(of: hovered) {
+           let index = providers.firstIndex(of: hovered) {
             let value = percents[index]
             let color = Theme.providerColor(hovered)
             return (
@@ -257,17 +248,13 @@ struct MultiProviderRingView: View {
         }
 
         guard let peak = peakPercent else {
-            return (title: "PEAK", valueText: "--", subtitle: "NO DATA", accent: nil)
+            return (title: "HIGHEST", valueText: "--", subtitle: "NO DATA", accent: nil)
         }
 
-        let avgSubtitle: String? = (activePercents.count >= 2 && size >= 92)
-            ? averagePercent.map { "AVG \(Int($0.rounded()))%" }
-            : nil
-
         return (
-            title: "PEAK",
+            title: "HIGHEST",
             valueText: "\(Int(peak.rounded()))%",
-            subtitle: avgSubtitle,
+            subtitle: nil,
             accent: nil
         )
     }
@@ -278,19 +265,10 @@ struct MultiProviderRingView: View {
     }
 
     private func syncAllFractions() {
-        for index in Self.providers.indices {
-            syncFraction(at: index, value: percents[index])
-        }
-    }
-
-    private func syncFraction(at index: Int, value: Double?) {
-        let target = sanitized(value).map(GaugeGeometry.fillFraction(percent:)) ?? 0
-        if reduceMotion {
-            animatedFractions[index] = target
-        } else {
-            let delay = Self.staggerDelays[index]
-            withAnimation(.spring(response: 0.72, dampingFraction: 0.8).delay(delay)) {
-                animatedFractions[index] = target
+        for (index, entry) in entries.enumerated() {
+            let target = sanitized(entry.percent).map(GaugeGeometry.fillFraction(percent:)) ?? 0
+            withAnimation(reduceMotion ? nil : .spring(response: 0.72, dampingFraction: 0.8).delay(Double(index) * 0.08)) {
+                animatedFractions[entry.provider] = target
             }
         }
     }
@@ -322,7 +300,7 @@ struct MultiProviderRingView: View {
         let minHitRadius = max(12, ringRadius - halfStroke - 8)
         let maxHitRadius = ringRadius + halfStroke + 8
 
-        guard distance >= minHitRadius, distance <= maxHitRadius else {
+        guard !providers.isEmpty, distance >= minHitRadius, distance <= maxHitRadius else {
             return nil
         }
 
@@ -332,12 +310,12 @@ struct MultiProviderRingView: View {
         if clockwiseOffset < 0 {
             clockwiseOffset += 360.0
         }
-        let slotIndex = min(Self.providers.count - 1, max(0, Int(clockwiseOffset / 120.0)))
-        return Self.providers[slotIndex]
+        let slotIndex = min(providers.count - 1, max(0, Int(clockwiseOffset / (360.0 / Double(max(1, providers.count))))))
+        return providers[slotIndex]
     }
 
     private var accessibilitySummary: String {
-        let parts = zip(Self.providers, percents).map { provider, value in
+        let parts = zip(providers, percents).map { provider, value in
             if let value {
                 return "\(provider.displayName) \(Int(value.rounded())) percent"
             }
@@ -536,107 +514,5 @@ struct AnimatedStackedBar: View {
                 hoveredID = next
             }
         }
-    }
-}
-
-// MARK: - BreathingDot
-
-/// Live status indicator dot with a gentle expanding halo ring driven strictly
-/// by SwiftUI's `repeatForever` animation (zero `Timer` instances).
-struct BreathingDot: View {
-    let color: Color
-    var size: CGFloat = 7
-    var active: Bool = true
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isPulsing = false
-
-    private var shouldAnimate: Bool {
-        active && !reduceMotion
-    }
-
-    var body: some View {
-        ZStack {
-            if shouldAnimate {
-                Circle()
-                    .stroke(color, lineWidth: max(1, size * 0.2))
-                    .frame(width: size, height: size)
-                    .scaleEffect(isPulsing ? 2.2 : 1.0)
-                    .opacity(isPulsing ? 0 : 0.65)
-                    .animation(
-                        .easeOut(duration: 1.8).repeatForever(autoreverses: false),
-                        value: isPulsing
-                    )
-                    .onAppear {
-                        isPulsing = true
-                    }
-                    .onDisappear {
-                        isPulsing = false
-                    }
-                    .allowsHitTesting(false)
-            }
-
-            Circle()
-                .fill(color)
-                .frame(width: size, height: size)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - InteractiveCardModifier
-
-/// Matches UsageMeter's `.card()` styling and adds a crisp hover border tint,
-/// subtle inner wash, and soft shadow lift.
-struct InteractiveCardModifier: ViewModifier {
-    var accent: Color? = nil
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovered = false
-
-    private var tint: Color {
-        accent ?? Theme.accent
-    }
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cardCorner, style: .continuous)
-
-        content
-            .padding(12)
-            .background {
-                shape
-                    .fill(Color(nsColor: .quaternarySystemFill))
-                    .overlay {
-                        shape.fill(tint.opacity(isHovered ? 0.03 : 0))
-                    }
-                    .shadow(
-                        color: isHovered ? tint.opacity(0.16) : .clear,
-                        radius: isHovered ? 10 : 0,
-                        x: 0,
-                        y: isHovered ? 4 : 0
-                    )
-            }
-            .overlay(
-                shape.strokeBorder(
-                    isHovered ? tint.opacity(0.35) : Color(nsColor: .separatorColor).opacity(0.6),
-                    lineWidth: 1
-                )
-            )
-            .onHover { hovering in
-                if reduceMotion {
-                    isHovered = hovering
-                } else {
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        isHovered = hovering
-                    }
-                }
-            }
-    }
-}
-
-extension View {
-    func interactiveCard(accent: Color? = nil) -> some View {
-        modifier(InteractiveCardModifier(accent: accent))
     }
 }

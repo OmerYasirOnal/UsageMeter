@@ -29,7 +29,23 @@ public enum AntigravityUsageDecoder {
 
     private struct Group: Decodable {
         var name: String
+        /// Decoded one by one: a bucket this version doesn't understand must not
+        /// hide the ones it does.
         var buckets: [Bucket]
+
+        private enum CodingKeys: String, CodingKey { case name, buckets }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decodeIfPresent(String.self, forKey: .name) ?? "AGY"
+            buckets = try container.decodeIfPresent([Lenient<Bucket>].self, forKey: .buckets)?
+                .compactMap(\.value) ?? []
+        }
+    }
+
+    private struct Lenient<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
     }
 
     private struct Bucket: Decodable {

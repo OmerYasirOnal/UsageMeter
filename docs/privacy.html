@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UsageMeter — Privacy Policy</title>
+<title>UsageMeter Privacy Policy</title>
 <style>
   :root { color-scheme: light dark; }
   body { font: 16px/1.65 -apple-system, system-ui, sans-serif; max-width: 720px;
@@ -20,53 +20,49 @@
 </style>
 </head>
 <body>
-  <h1><span class="accent">UsageMeter</span> — Privacy Policy</h1>
-  <p><em>Last updated: 2026-08-06</em></p>
-
-  <p class="lead"><strong>UsageMeter does not collect, transmit, store on any server,
-  or share any of your data.</strong> No analytics, no telemetry, no tracking, no
-  third-party SDKs, no account on our side. Everything stays on your Mac.</p>
-
-  <h2>What UsageMeter reads (locally only)</h2>
-  <ul>
-    <li><strong>Claude Code logs</strong> (<code>~/.claude/projects</code>) — only
-      token counts, model names, timestamps, and request IDs. <strong>Never your
-      messages / conversation content.</strong></li>
-    <li><strong>Your claude.ai account</strong> (only if you log in) — only usage
-      percentages, reset times, and your own spend. <strong>Never conversation
-      content.</strong> We never see your password; only your session cookie is
-      stored locally, and <strong>Log out</strong> wipes it.</li>
-    <li><strong>Service status</strong> — Anthropic's public status page; no personal
-      data.</li>
-  </ul>
-
-  <h2>Where data lives</h2>
-  <p>Local caches in <code>~/Library/Application Support/UsageMeter/</code> (or the
-  sandboxed app's private container). <strong>None of it ever leaves your Mac.</strong></p>
-
-  <h2>Network access</h2>
-  <p>Only to <code>status.claude.com</code> (public); to <code>claude.ai</code>
-  (your own account) if you log in; and, in the GitHub/Homebrew builds only, to
-  <code>api.github.com</code> for a plain "latest release" update check that carries
-  no account data or identifiers (the Mac App Store build makes no such request).
-  Nothing is sent to the developer or any third party.</p>
-
-  <h2>Account integration note</h2>
-  <p>The claude.ai usage data comes from an unofficial, undocumented endpoint (the
-  same one the Usage page uses), accessed with your own login. Logging in is optional;
-  the app works fully without it.</p>
-
-  <h2>Data sale, ads, children</h2>
-  <p>No data is sold or shared (there is none), no ads, not directed at children. The
-  Mac App Store privacy label is <strong>"Data Not Collected."</strong></p>
-
-  <footer>
-    Questions: <a href="https://github.com/OmerYasirOnal/UsageMeter/issues">GitHub Issues</a>.
-    &middot; <a href="https://github.com/OmerYasirOnal/UsageMeter">Source code</a> (MIT).
-    <br><br>
-    UsageMeter is an independent project, not affiliated with, endorsed by, or
-    sponsored by Anthropic. &ldquo;Claude&rdquo; is a trademark of Anthropic PBC,
-    used here only to describe what the app tracks.
-  </footer>
+<h1>UsageMeter Privacy Policy</h1>
+<p><em>Last updated: 2026-12-23 (version 1.4)</em></p>
+<p><strong>UsageMeter has no server, no analytics, no tracking, and no third-party SDKs. The
+developer receives nothing about you. Your usage data stays on your Mac.</strong></p>
+<h2>What UsageMeter reads on your Mac</h2>
+<ul>
+<li><strong>Claude Code logs</strong> (<code>~/.claude/projects</code>, and Xcode's Claude folder) and <strong>Codex
+  logs</strong> (<code>~/.codex/sessions</code>): token counts, model names, timestamps, request IDs,
+  and the project folder. These files also contain your conversations; UsageMeter
+  <strong>never keeps or shows message content</strong>.</li>
+<li><strong>Limits</strong>: the percentages and reset times that Claude Code's status line, Codex's
+  logs, and the <code>agy usage</code> command report.</li>
+<li><strong>MCP servers and skills</strong> (not in the App Store build): server names and the number
+  of skills, read from your Claude, Codex, and AGY settings when you open that tab.</li>
+</ul>
+<h2>What UsageMeter changes</h2>
+<p>Only if you click <strong>Connect Claude Code</strong>: it adds a command to the status line in
+<code>~/.claude/settings.json</code> that saves your limit percentages to a file in <code>~/.claude</code>.
+<strong>Disconnect</strong> removes it and restores what you had.</p>
+<h2>Where data is stored</h2>
+<p>Caches with the items above are in <code>~/Library/Application Support/UsageMeter/</code>, or in
+the app's own container for the App Store build. They include project folder paths,
+which may contain your user name. Delete that folder to remove them. Older versions
+stored a claude.ai sign-in; version 1.4 erases it the first time it runs.</p>
+<h2>Network access</h2>
+<ul>
+<li><code>status.claude.com</code>: the public status page.</li>
+<li><code>api.github.com</code>: a daily check for a new version. Not in the App Store build.</li>
+<li><code>chatgpt.com</code>: <strong>off by default, not in the App Store build.</strong> If you turn on "Ask
+  ChatGPT for live limits", UsageMeter reads the sign-in token Codex keeps in
+  <code>~/.codex/auth.json</code> and sends it to chatgpt.com, and nowhere else, to get your
+  usage percentages. The token is never stored or logged.</li>
+</ul>
+<p>As with any connection, these sites see your IP address. The <code>agy</code>, <code>codex</code>, and
+browser sign-ins you start yourself are handled by those companies' own tools.</p>
+<h2>Files you export</h2>
+<p>CSV, PNG, and <code>.umteam</code> files are saved where you choose. A <code>.umteam</code> file contains
+your Mac user's full name and token statistics, so your team can tell files apart. UsageMeter sends
+them to no one.</p>
+<h2>Contact</h2>
+<p>Changes are posted on this page. Questions:
+<a href="https://github.com/OmerYasirOnal/UsageMeter/issues">GitHub issues</a>.</p>
+<p><em>UsageMeter is an independent project, not affiliated with Anthropic, OpenAI, or
+Google.</em></p>
 </body>
 </html>

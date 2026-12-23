@@ -364,4 +364,47 @@ public enum DashboardMetrics {
             peak: (peak?.tokens ?? 0) > 0 ? peak : nil
         )
     }
+
+    /// First "yyyy-MM-dd" key inside `range`, or nil for all time. Day keys sort
+    /// chronologically, so callers can compare strings.
+    public static func firstDayKey(of range: DashboardRange, now: Date = Date(),
+                                   calendar: Calendar = .current) -> String? {
+        guard let days = range.dayCount,
+              let date = calendar.date(byAdding: .day, value: -(days - 1), to: calendar.startOfDay(for: now))
+        else { return nil }
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Exact-model totals within a range. `allTime` supplies the labels and top
+    /// projects, which have no per-day bucket.
+    public static func exactModels(
+        _ daily: [DayExactModelUsage], allTime: [ExactModelUsage], range: DashboardRange,
+        now: Date = Date(), calendar: Calendar = .current
+    ) -> [ExactModelUsage] {
+        guard let first = firstDayKey(of: range, now: now, calendar: calendar) else { return allTime }
+        var totals: [String: (usage: TokenUsage, count: Int)] = [:]
+        for bucket in daily where bucket.day >= first {
+            totals[bucket.modelID, default: (.zero, 0)].usage += bucket.usage
+            totals[bucket.modelID, default: (.zero, 0)].count += bucket.recordCount
+        }
+        return allTime.compactMap { model in
+            guard let total = totals[model.modelID] else { return nil }
+            var scoped = model
+            scoped.usage = total.usage
+            scoped.recordCount = total.count
+            scoped.estimatedCost = nil
+            return scoped
+        }
+        .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
+    }
+
+    /// CSV with the same columns since 1.0 so existing spreadsheets keep working.
+    public static func csv(_ days: [DailyUsage]) -> String {
+        days.reduce(into: "date,tokens,input,cache_creation,cache_read,output,api_value_usd\n") { csv, day in
+            let u = day.usage
+            let cost = day.estimatedCost.map { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
+            csv += "\(day.day),\(u.totalTokens),\(u.inputTokens),\(u.cacheCreationTokens),\(u.cacheReadTokens),\(u.outputTokens),\(cost)\n"
+        }
+    }
 }

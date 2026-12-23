@@ -59,7 +59,7 @@ enum CodexFolderAccess {
         if url.startAccessingSecurityScopedResource() {
             activeURL = url
         }
-        if isStale, let fresh = try? url.bookmarkData(options: .withSecurityScope) {
+        if isStale, let fresh = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) {
             UserDefaults.standard.set(fresh, forKey: bookmarkKey)
         }
     }
@@ -86,7 +86,7 @@ enum CodexFolderAccess {
 
             let data: Data
             do {
-                data = try url.bookmarkData(options: .withSecurityScope)
+                data = try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
             } catch {
                 return .failed(error.localizedDescription)
             }

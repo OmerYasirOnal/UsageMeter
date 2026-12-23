@@ -55,6 +55,19 @@ public struct ProviderUsage: Codable, Sendable, Equatable {
 
     public var hasAnyMetric: Bool { !metrics.isEmpty }
 
+    /// Without windows that have already reset: their percentage describes a
+    /// period that is over. Nil when nothing current is left.
+    public func droppingExpiredWindows(now: Date) -> ProviderUsage? {
+        var live = self
+        live.metrics = metrics.filter { !$0.metric.isExpired(now: now) }
+        return live.hasAnyMetric ? live : nil
+    }
+
+    /// The limit that will stop the user first.
+    public var bindingMetric: ProviderLimitMetric? {
+        metrics.max { $0.metric.percent < $1.metric.percent }
+    }
+
     /// Highest utilization across this provider's buckets.
     public var peakPercent: Double {
         metrics.map(\.metric.percent).max() ?? 0

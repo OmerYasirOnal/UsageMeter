@@ -21,47 +21,51 @@ enum MenuBarReadout: String, CaseIterable, Equatable {
         }
     }
 
-    /// Cases available in the current build variant.
-    static var availableCases: [MenuBarReadout] {
-        #if APPSTORE
-        [.tokens, .iconOnly]
-        #else
-        allCases
-        #endif
+    /// The provider whose limit this shows, if it is tied to one.
+    var provider: AIProvider? {
+        switch self {
+        case .claude: return .claude
+        case .chatgpt: return .chatgpt
+        case .antigravity: return .antigravity
+        case .highest, .tokens, .iconOnly: return nil
+        }
+    }
+
+    /// Choices for the providers currently shown.
+    static func availableCases(for providers: [AIProvider]) -> [MenuBarReadout] {
+        allCases.filter { mode in mode.provider.map(providers.contains) ?? true }
     }
 }
 
 /// User-facing settings, persisted in `UserDefaults`.
 struct AppSettings: Equatable {
     /// Override scan roots. Empty → use `ProjectScanner.defaultRoots()`.
-    var projectRootPaths: [String]
+    var projectRootPaths: [String] = []
     /// Refresh cadence in minutes (clamped to a polite minimum).
-    var refreshIntervalMinutes: Double
-    var launchAtLogin: Bool
+    var refreshIntervalMinutes: Double = 3
+    var launchAtLogin = false
     /// What text appears next to the menu-bar gauge icon.
-    var menuBarReadout: MenuBarReadout
+    var menuBarReadout: MenuBarReadout = defaultMenuBarReadout
     /// Notify at 75/90% and when on track to hit a limit before reset.
-    var notificationsEnabled: Bool
+    var notificationsEnabled = true
     /// Alert once per day when today's Claude Code usage crosses this many
     /// tokens. Works from local logs alone — no account needed. 0 = off.
-    var dailyBudgetTokens: Int
+    var dailyBudgetTokens = 0
     /// Color-scheme override.
-    var appearance: AppAppearance
+    var appearance: AppAppearance = .system
     /// Show synthetic sample usage so the app can be previewed before there's any
     /// real Claude Code history. Backs `DemoData.isEnabled` together with the
     /// `USAGEMETER_DEMO` env var.
-    var showSampleData: Bool
+    var showSampleData = false
+    /// Providers the user switched on or off. Absent → shown when its tool is
+    /// found on this Mac.
+    var providerVisibility: [AIProvider: Bool] = [:]
+    #if !APPSTORE
+    /// Ask chatgpt.com for live limits with Codex's sign-in (off by default).
+    var liveChatGPTLimits = false
+    #endif
 
-    static let `default` = AppSettings(
-        projectRootPaths: [],
-        refreshIntervalMinutes: 3,
-        launchAtLogin: false,
-        menuBarReadout: defaultMenuBarReadout,
-        notificationsEnabled: true,
-        dailyBudgetTokens: 0,
-        appearance: .system,
-        showSampleData: false
-    )
+    static let `default` = AppSettings()
 
     private static var defaultMenuBarReadout: MenuBarReadout {
         #if APPSTORE
@@ -74,17 +78,14 @@ struct AppSettings: Equatable {
     /// Minimum polite refresh interval (seconds) regardless of the chosen minutes.
     static let minimumIntervalSeconds: TimeInterval = 60
 
-    var engineConfiguration: EngineConfiguration {
-        let roots: [URL]
-        if projectRootPaths.isEmpty {
-            roots = ProjectScanner.defaultRoots()
-        } else {
-            roots = projectRootPaths.map {
-                URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
-            }
-        }
-        let interval = max(Self.minimumIntervalSeconds, refreshIntervalMinutes * 60)
-        return EngineConfiguration(projectRoots: roots, refreshInterval: interval)
+    var projectRoots: [URL] {
+        projectRootPaths.isEmpty
+            ? ProjectScanner.defaultRoots()
+            : projectRootPaths.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+    }
+
+    var refreshInterval: TimeInterval {
+        max(Self.minimumIntervalSeconds, refreshIntervalMinutes * 60)
     }
 
     // MARK: - Persistence
@@ -97,6 +98,7 @@ struct AppSettings: Equatable {
         static let notifications = "settings.notificationsEnabled"
         static let dailyBudgetTokens = "settings.dailyBudgetTokens"
         static let appearance = "settings.appearance"
+        static let providerVisibility = "settings.providerVisibility"
         static let showSampleData = DemoData.defaultsKey   // shared with the demo gate
     }
 
@@ -142,8 +144,7 @@ struct AppSettings: Equatable {
         }
         settings.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
         if let raw = defaults.string(forKey: Keys.menuBarReadout),
-           let mode = MenuBarReadout(rawValue: raw),
-           MenuBarReadout.availableCases.contains(mode) {
+           let mode = MenuBarReadout(rawValue: raw) {
             settings.menuBarReadout = mode
         }
         if defaults.object(forKey: Keys.notifications) != nil {
@@ -156,6 +157,12 @@ struct AppSettings: Equatable {
             settings.appearance = a
         }
         settings.showSampleData = defaults.bool(forKey: Keys.showSampleData)
+        for (raw, shown) in defaults.dictionary(forKey: Keys.providerVisibility) as? [String: Bool] ?? [:] {
+            if let provider = AIProvider(rawValue: raw) { settings.providerVisibility[provider] = shown }
+        }
+        #if !APPSTORE
+        settings.liveChatGPTLimits = defaults.bool(forKey: LiveChatGPTLimits.defaultsKey)
+        #endif
         return settings
     }
 
@@ -168,5 +175,10 @@ struct AppSettings: Equatable {
         defaults.set(dailyBudgetTokens, forKey: Keys.dailyBudgetTokens)
         defaults.set(appearance.rawValue, forKey: Keys.appearance)
         defaults.set(showSampleData, forKey: Keys.showSampleData)
+        defaults.set(Dictionary(uniqueKeysWithValues: providerVisibility.map { ($0.key.rawValue, $0.value) }),
+                     forKey: Keys.providerVisibility)
+        #if !APPSTORE
+        defaults.set(liveChatGPTLimits, forKey: LiveChatGPTLimits.defaultsKey)
+        #endif
     }
 }

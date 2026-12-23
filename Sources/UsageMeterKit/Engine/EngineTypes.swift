@@ -7,11 +7,15 @@ public struct EngineConfiguration: Sendable, Equatable {
     /// How often the app refreshes (seconds). Source A/C clients are polite on top
     /// of this; the UI also refreshes on demand when the popover opens.
     public var refreshInterval: TimeInterval
+    /// Providers the user wants tracked; the others are never read.
+    public var enabledProviders: Set<AIProvider>
 
     public init(
         projectRoots: [URL] = ProjectScanner.defaultRoots(),
-        refreshInterval: TimeInterval = 180
+        refreshInterval: TimeInterval = 180,
+        enabledProviders: Set<AIProvider> = Set(AIProvider.allCases)
     ) {
+        self.enabledProviders = enabledProviders
         self.projectRoots = projectRoots
         self.refreshInterval = refreshInterval
     }
@@ -25,7 +29,6 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var account: AccountUsage?
     public var chatGPT: ProviderUsage?
     public var antigravity: ProviderUsage?
-    public var configAudit: ConfigAuditReport?
     public var lastUpdated: Date?
 
     public init(
@@ -35,7 +38,6 @@ public struct EngineSnapshot: Sendable, Equatable {
         account: AccountUsage? = nil,
         chatGPT: ProviderUsage? = nil,
         antigravity: ProviderUsage? = nil,
-        configAudit: ConfigAuditReport? = nil,
         lastUpdated: Date? = nil
     ) {
         self.claudeCode = claudeCode
@@ -44,7 +46,6 @@ public struct EngineSnapshot: Sendable, Equatable {
         self.account = account
         self.chatGPT = chatGPT
         self.antigravity = antigravity
-        self.configAudit = configAudit
         self.lastUpdated = lastUpdated
     }
 

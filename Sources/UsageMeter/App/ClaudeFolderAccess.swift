@@ -62,7 +62,7 @@ enum ClaudeFolderAccess {
         if url.startAccessingSecurityScopedResource() {
             activeURL = url
         }
-        if isStale, let fresh = try? url.bookmarkData(options: .withSecurityScope) {
+        if isStale, let fresh = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) {
             UserDefaults.standard.set(fresh, forKey: bookmarkKey)
         }
     }
@@ -93,7 +93,7 @@ enum ClaudeFolderAccess {
 
             let data: Data
             do {
-                data = try url.bookmarkData(options: .withSecurityScope)
+                data = try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
             } catch {
                 // A thrown bookmark is a real failure, not a cancel — the caller
                 // shows an alert instead of ending the grant moment in silence.
@@ -172,7 +172,7 @@ enum ClaudeFolderAccess {
     static func rememberExtraFolder(_ url: URL) {
         let path = url.standardizedFileURL.path
         guard !extraURLs.contains(where: { $0.standardizedFileURL.path == path }),
-              let data = try? url.bookmarkData(options: .withSecurityScope) else { return }
+              let data = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) else { return }
         var stored = UserDefaults.standard.array(forKey: extraBookmarksKey) as? [Data] ?? []
         stored.append(data)
         UserDefaults.standard.set(stored, forKey: extraBookmarksKey)
@@ -195,7 +195,7 @@ enum ClaudeFolderAccess {
                                      bookmarkDataIsStale: &isStale),
                   url.startAccessingSecurityScopedResource() else { continue }
             extraURLs.append(url)
-            if isStale, let fresh = try? url.bookmarkData(options: .withSecurityScope) {
+            if isStale, let fresh = try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) {
                 stored[index] = fresh
                 rewrite = true
             }

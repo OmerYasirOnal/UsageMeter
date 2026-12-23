@@ -1,5 +1,8 @@
 # Mac App Store — packaging roadmap
 
+> The original plan from July 2026, kept for reference. The claude.ai login it discusses no
+> longer exists in any build. Current state: [`STATUS.md`](STATUS.md).
+
 This is the plan to ship UsageMeter on the Mac App Store. The two hard parts are
 the **App Sandbox** (mandatory) and the **Source A (claude.ai login) review risk**.
 
@@ -71,7 +74,7 @@ A sandboxed app cannot read `~/.claude/projects` directly. The fix:
 ```xml
 <key>com.apple.security.app-sandbox</key>                         <true/>
 <key>com.apple.security.network.client</key>                      <true/>
-<key>com.apple.security.files.user-selected.read-only</key>       <true/>
+<key>com.apple.security.files.user-selected.read-write</key>      <true/>
 <key>com.apple.security.files.bookmarks.app-scope</key>           <true/>
 ```
 

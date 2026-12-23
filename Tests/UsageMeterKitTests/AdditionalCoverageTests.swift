@@ -271,7 +271,7 @@ import Foundation
         let line2 = #"{"type":"assistant","requestId":"r2","timestamp":"2026-06-30T11:00:00.000Z","message":{"model":"claude-sonnet-4-6","usage":{"output_tokens":50}}}"#
         try Data((line2 + "\n").utf8).write(to: session2)
 
-        let stats2 = await engine.refreshClaudeCode()
+        let stats2 = await engine.refreshAll().claudeCode
         #expect(stats2.recordCount == 2)
         #expect(stats2.sessionCount == 2)
     }
@@ -315,7 +315,7 @@ import Foundation
         #expect(a?.fetchedAt != nil)             // stamped with the real fetch time
         #expect(client.calls == 1)               // politeness floor held
 
-        await engine.clearAccountCache()
+        await engine.clearLimits(for: .claude)
         _ = await engine.refreshAccount()        // cache cleared → fetches again
         #expect(client.calls == 2)
     }

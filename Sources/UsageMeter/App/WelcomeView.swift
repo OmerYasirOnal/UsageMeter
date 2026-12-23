@@ -35,13 +35,8 @@ struct WelcomeView: View {
                     .renderingMode(.original)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to UsageMeter").font(.title2.bold())
-                    #if APPSTORE
-                    Text("Keep an eye on your Claude usage — privately, on this Mac.")
+                    Text("Your AI usage limits in the menu bar, privately on this Mac.")
                         .font(.callout).foregroundStyle(.secondary)
-                    #else
-                    Text("Track your Claude, ChatGPT, and AGY limits — privately, on this Mac.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    #endif
                 }
             }
 
@@ -49,7 +44,7 @@ struct WelcomeView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "menubar.arrow.up.rectangle")
                     .font(.title3).foregroundStyle(Theme.accent)
-                Text("UsageMeter lives in your menu bar — look for the small gauge near the clock. Click it anytime for today's usage.")
+                Text("UsageMeter lives in your menu bar: look for the small gauge near the clock. Click it anytime for your limits and today's usage.")
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -72,26 +67,17 @@ struct WelcomeView: View {
     }
 
     private var welcomeIcon: NSImage {
-        #if APPSTORE
         MenuBarGaugeRenderer.render(fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 30)
-        #else
-        MenuBarGaugeRenderer.render(segments: [
-            .init(fraction: 0.72, color: NSColor(Theme.providerColor(.claude))),
-            .init(fraction: 0.55, color: NSColor(Theme.providerColor(.chatgpt))),
-            .init(fraction: 0.38, color: NSColor(Theme.providerColor(.antigravity)))
-        ], pointSize: 30)
-        #endif
     }
 
-    /// Per-build primary CTA: the store build needs the ~/.claude grant to show
-    /// anything at all; the full build works immediately and only offers the
-    /// optional claude.ai sign-in for live limit %.
+    /// The one setup step that matters: folder access in the store build, the
+    /// status line connection (optional) in the direct one.
     @ViewBuilder
     private var primaryStep: some View {
         #if APPSTORE
         VStack(alignment: .leading, spacing: 8) {
             if folderGranted {
-                Label("Folder access granted — you're all set.", systemImage: "checkmark.seal.fill")
+                Label("Folder access granted. You're all set.", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(Theme.ok)
             } else {
                 Button {
@@ -104,21 +90,25 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
-            Text("One-time permission so UsageMeter can read Claude Code's session logs — token counts only, never your messages.")
+            Text("One-time permission so UsageMeter can read Claude Code's session logs: token counts only, never your messages.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         #else
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Your Claude Code usage appears automatically — nothing to set up.")
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Token usage from Claude Code and Codex appears automatically.")
                 .fixedSize(horizontal: false, vertical: true)
-            Button(model.signingInProvider == .claude ? "Opening Browser…" : "Sign in to Claude in Browser") {
-                Task { await model.signInInBrowser(.claude) }
+            if case .live = model.state(of: .claude) {
+                Label("Claude limits are coming in", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
+            } else {
+                if model.tools.bridge == .installed {
+                    Label("Claude Code is connected", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
+                }
+                ProviderSetupView(provider: .claude)
             }
-            .disabled(model.signingInProvider != nil)
-            Text("Uses your own default browser (Chrome/Safari) via local CLI OAuth — zero embedded login windows.")
+            ProviderNoticeView()
+            Text("You can change what is shown in Settings › Accounts.")
                 .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         #endif
     }

@@ -19,10 +19,13 @@ public struct SkillDirectorySummary: Codable, Sendable, Equatable, Identifiable 
     public var id: String { label }
     public let label: String
     public let count: Int
+    /// The tool that loads this folder; nil when it is shared between tools.
+    public let source: AIProvider?
 
-    public init(label: String, count: Int) {
+    public init(label: String, count: Int, source: AIProvider? = nil) {
         self.label = label
         self.count = count
+        self.source = source
     }
 }
 
@@ -46,10 +49,13 @@ public struct ConfigAuditReport: Codable, Sendable, Equatable {
     public var totalMCPCount: Int { mcpServers.count }
     public var totalSkillCount: Int { skillDirectories.reduce(0) { $0 + $1.count } }
 
-    /// Rough conservative estimate of extra context tokens injected per session
-    /// by configured MCP tool schemas (~1,500 tokens/server) and skill metadata (~120 tokens/skill).
-    public var estimatedSessionOverheadTokens: Int {
-        totalMCPCount * 1_500 + totalSkillCount * 120
+    /// Rough upper estimate of the context one session of `provider` spends on
+    /// its own tool schemas (~1,500 tokens/server) and skill metadata (~120
+    /// tokens/skill). A session only ever loads its own tool's configuration, so
+    /// these are never summed across providers.
+    public func estimatedOverheadTokens(for provider: AIProvider) -> Int {
+        mcpServers.filter { $0.source == provider }.count * 1_500
+            + skillDirectories.filter { $0.source == provider }.reduce(0) { $0 + $1.count } * 120
     }
 
     /// Server names configured across multiple tools (useful to review for duplication).
@@ -109,18 +115,18 @@ public enum ConfigAuditScanner {
         }
 
         // 4. Installed skill directories (count subdirectories only)
-        let skillSources: [(label: String, relPath: String)] = [
-            ("Claude (~/.claude/skills)", ".claude/skills"),
-            ("Shared (~/.agents/skills)", ".agents/skills"),
-            ("Codex (~/.codex/skills)", ".codex/skills"),
-            ("AGY (~/.gemini/antigravity-cli/skills)", ".gemini/antigravity-cli/skills")
+        let skillSources: [(label: String, relPath: String, source: AIProvider?)] = [
+            ("Claude (~/.claude/skills)", ".claude/skills", .claude),
+            ("Shared (~/.agents/skills)", ".agents/skills", nil),
+            ("Codex (~/.codex/skills)", ".codex/skills", .chatgpt),
+            ("AGY (~/.gemini/antigravity-cli/skills)", ".gemini/antigravity-cli/skills", .antigravity)
         ]
         var skillSummaries: [SkillDirectorySummary] = []
         for entry in skillSources {
             let dir = homeDirectory.appendingPathComponent(entry.relPath, isDirectory: true)
             let count = countVisibleDirectories(in: dir, fileManager: fileManager)
             if count > 0 {
-                skillSummaries.append(SkillDirectorySummary(label: entry.label, count: count))
+                skillSummaries.append(SkillDirectorySummary(label: entry.label, count: count, source: entry.source))
             }
         }
 
@@ -168,8 +174,8 @@ public enum ConfigAuditScanner {
             includingPropertiesForKeys: [.isDirectoryKey],
             options: [.skipsHiddenFiles]
         ) else { return 0 }
-        return items.filter {
-            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        return items.filter {   // skills are often symlinked into place
+            (try? $0.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         }.count
     }
 }

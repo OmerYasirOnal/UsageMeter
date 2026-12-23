@@ -28,36 +28,18 @@ final class AppModel: ObservableObject {
         didSet { applySettings(previous: oldValue) }
     }
 
-    /// Whether Claude's local limits file (`~/.claude/.statusline-limits.json`) exists.
-    var hasLocalClaudeLimits: Bool {
-        if let dir = ClaudeFolderAccess.activeURL {
-            return FileManager.default.fileExists(atPath: dir.appendingPathComponent(".statusline-limits.json").path)
-        }
-        #if APPSTORE
-        return false
-        #else
-        let home = ClaudeFolderAccess.realHomeDirectory
-        return FileManager.default.fileExists(
-            atPath: home.appendingPathComponent(".claude/.statusline-limits.json").path
-        )
-        #endif
-    }
-    #if !APPSTORE
-    /// Provider currently undergoing default-browser OAuth login, if any.
+    /// MCP/skill audit for the dashboard's Context tab; scanned when it opens.
+    @Published private(set) var configAudit: ConfigAuditReport?
+    /// Which providers' tools exist on this Mac and how far they are set up.
+    @Published private(set) var tools = ToolStatus()
+    /// Actionable message from the last connect or sign-in attempt.
+    @Published var providerNotice: String?
+    /// Provider whose browser sign-in is in progress, if any.
     @Published private(set) var signingInProvider: AIProvider?
-    /// Actionable message from the last browser login attempt (nil when clear).
-    @Published var authNotice: String?
-    /// Whether the local `agy` CLI binary is installed on this Mac.
-    var isAntigravityCLIInstalled: Bool { AntigravityCLIRunner.resolveBinaryPath() != nil }
-    /// Whether Codex CLI's local OAuth file (`~/.codex/auth.json`) is present (zero-Keychain).
-    var hasLocalCodexAuth: Bool {
-        let dir = CodexFolderAccess.activeURL
-            ?? ClaudeFolderAccess.realHomeDirectory.appendingPathComponent(".codex", isDirectory: true)
-        return CodexLocalAuthProvider.hasLocalAuth(in: dir)
-    }
-    #endif
 
     private let engine: DataEngine
+    private let claudeDirectory: @Sendable () -> URL?
+    private let codexDirectory: @Sendable () -> URL?
     private let notifier = UsageNotifier()
     private var autoRefreshTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
@@ -78,50 +60,29 @@ final class AppModel: ObservableObject {
         ClaudeFolderAccess.restore()   // sandbox: reopen a previously-granted ~/.claude
         CodexFolderAccess.restore()    // sandbox: reopen a previously-granted ~/.codex
         let loaded = AppSettings.load()
-        let realHome = ClaudeFolderAccess.realHomeDirectory
 
         #if APPSTORE
-        // Mac App Store sandboxed build: zero Keychain prompts and zero unofficial
-        // network endpoints. Reads only user-granted local folders (~/.claude, ~/.codex).
-        let claudeDirProvider: @Sendable () -> URL? = {
-            ClaudeFolderAccess.activeURLBox.get()
-        }
-        let codexDirProvider: @Sendable () -> URL? = {
-            CodexFolderAccess.activeURLBox.get()
-        }
-        let accountClient: any AccountUsageClient = LocalClaudeLimitsClient(claudeDirectory: claudeDirProvider)
-        let chatGPTClient: any ProviderUsageClient = CodexOAuthChatGPTClient(
-            authProvider: CodexLocalAuthProvider(directoryProvider: codexDirProvider, allowNetworkCredentials: false)
-        )
-        let antigravityClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .antigravity)
-        let enableConfigAudit = false
+        // Sandboxed: only the folders the user granted, and no provider network access.
+        let claudeDirectory: @Sendable () -> URL? = { ClaudeFolderAccess.activeURLBox.get() }
+        let codexDirectory: @Sendable () -> URL? = { CodexFolderAccess.activeURLBox.get() }
+        let providerClients: [any ProviderUsageClient] = [CodexUsageClient(codexDirectory: codexDirectory)]
         #else
-        // Direct build: zero Keychain prompts. Claude limits come from the local
-        // `.statusline-limits.json` file; ChatGPT uses plain-file `~/.codex/auth.json`
-        // (with local session fallback); AGY uses `agy usage --json`.
-        let claudeDirProvider: @Sendable () -> URL? = {
-            ClaudeFolderAccess.activeURLBox.get()
-                ?? realHome.appendingPathComponent(".claude", isDirectory: true)
-        }
-        let codexDirProvider: @Sendable () -> URL? = {
-            CodexFolderAccess.activeURLBox.get()
-                ?? realHome.appendingPathComponent(".codex", isDirectory: true)
-        }
-        let accountClient: any AccountUsageClient = LocalClaudeLimitsClient(claudeDirectory: claudeDirProvider)
-        let chatGPTClient: any ProviderUsageClient = CodexOAuthChatGPTClient(
-            authProvider: CodexLocalAuthProvider(directoryProvider: codexDirProvider, allowNetworkCredentials: true)
-        )
-        let antigravityClient: any ProviderUsageClient = LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
-        let enableConfigAudit = true
+        let home = ClaudeFolderAccess.realHomeDirectory
+        let claudeDirectory: @Sendable () -> URL? = { home.appendingPathComponent(".claude", isDirectory: true) }
+        let codexDirectory: @Sendable () -> URL? = { home.appendingPathComponent(".codex", isDirectory: true) }
+        let live = LiveChatGPTLimits(codexDirectory: codexDirectory)
+        let providerClients: [any ProviderUsageClient] = [
+            CodexUsageClient(codexDirectory: codexDirectory, live: { await live.fetch() }),
+            LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
+        ]
         #endif
+        self.claudeDirectory = claudeDirectory
+        self.codexDirectory = codexDirectory
         self.engine = DataEngine(
-            configuration: Self.mergedConfig(for: loaded),
-            accountClient: accountClient,
-            chatGPTClient: chatGPTClient,
-            antigravityClient: antigravityClient,
-            enableConfigAudit: enableConfigAudit,
-            enableCodexLocalScan: true,
-            codexDirectoryProvider: codexDirProvider
+            accountClient: LocalClaudeLimitsClient(claudeDirectory: claudeDirectory),
+            providerClients: providerClients,
+            codexTracker: CodexUsageTracker(),
+            codexDirectory: codexDirectory
         )
 
         var initial = loaded
@@ -186,10 +147,15 @@ final class AppModel: ObservableObject {
     /// permanently stale after demo → off).
     func bootstrap() async {
         startAutoRefresh()
+        #if !APPSTORE
+        await LegacySessionCleanup.runOnce()
+        #endif
         if DemoData.isEnabled {
             snapshot = DemoData.snapshot(); hasLoadedOnce = true; hasCompletedFirstRefresh = true
             return
         }
+        await detectTools()
+        await engine.updateConfiguration(engineConfiguration)
         snapshot = await engine.cachedSnapshot()
         hasLoadedOnce = true
         await refresh()
@@ -209,13 +175,17 @@ final class AppModel: ObservableObject {
         isRefreshing = true
         repeat {
             pendingRefresh = false
-            snapshot = await engine.refreshAll()
-            hasLoadedOnce = true
+            await detectTools()
+            // Always the current settings: no separate update can race a scan.
+            await engine.updateConfiguration(engineConfiguration)
+            let result = await engine.refreshAll { [weak self] partial in
+                await self?.show(partial)
+            }
+            // Sample data may have been switched on while this was running.
+            if DemoData.isEnabled { pendingRefresh = false; snapshot = DemoData.snapshot(); break }
+            show(result)
             hasCompletedFirstRefresh = true
-            updateCycleObservations(snapshot)
-            await notifier.evaluate(snapshot.account,
-                                    chatGPT: snapshot.chatGPT,
-                                    antigravity: snapshot.antigravity,
+            await notifier.evaluate(visibleProviders.compactMap(snapshot.limits(for:)),
                                     todayTokens: snapshot.claudeCode.today.totalTokens,
                                     dailyBudgetTokens: settings.dailyBudgetTokens,
                                     enabled: settings.notificationsEnabled)
@@ -224,36 +194,39 @@ final class AppModel: ObservableObject {
         await maybeCheckForUpdates()
     }
 
+    private func show(_ new: EngineSnapshot) {
+        guard !DemoData.isEnabled else { return }
+        snapshot = new
+        hasLoadedOnce = true
+        updateCycleObservations(new)
+    }
+
     // MARK: - Update check (direct-download build only)
 
     /// The running app's marketing version; nil for `swift run` (no bundle).
-    static var currentVersion: String? {
+    nonisolated static var currentVersion: String? {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
     }
 
     /// Silent daily check piggybacking on the refresh cadence. App Store builds
     /// update through the store; unbundled dev runs have no version to compare.
-    private func maybeCheckForUpdates(force: Bool = false) async {
-        #if APPSTORE
-        return
-        #else
-        guard let current = Self.currentVersion else { return }
-        let now = Date()
-        if !force, let last = lastUpdateCheckAt,
-           now.timeIntervalSince(last) < UpdateChecker.minInterval { return }
-        lastUpdateCheckAt = now
-        let release = await UpdateChecker().latestRelease()
-        if let release, UpdateChecker.isNewer(release.version, than: current) {
-            availableUpdate = release
-        } else {
-            availableUpdate = nil
-        }
+    private func maybeCheckForUpdates() async {
+        #if !APPSTORE
+        if let last = lastUpdateCheckAt, Date().timeIntervalSince(last) < UpdateChecker.minInterval { return }
+        _ = await checkForUpdates()
         #endif
     }
 
-    /// About-tab "Check for Updates" — bypasses the daily throttle.
-    func checkForUpdatesNow() async {
-        await maybeCheckForUpdates(force: true)
+    /// Also the About tab's "Check for Updates", which bypasses the daily throttle.
+    func checkForUpdates() async -> UpdateChecker.Outcome {
+        guard let current = Self.currentVersion else { return .failed }
+        let outcome = await UpdateChecker().check(current: current)
+        switch outcome {
+        case .newer(let release): availableUpdate = release; lastUpdateCheckAt = Date()
+        case .upToDate: availableUpdate = nil; lastUpdateCheckAt = Date()
+        case .failed: break   // keep what we know and try again on the next refresh
+        }
+        return outcome
     }
 
     // MARK: - Burn projection ("when will you run out")
@@ -261,23 +234,13 @@ final class AppModel: ObservableObject {
     /// Record the first % seen in the current reset-cycle for each metric, so the
     /// projection has a smoothed baseline. Keeps the earliest sample per cycle.
     private func updateCycleObservations(_ snapshot: EngineSnapshot, now: Date = Date()) {
-        var metrics: [(String, UsageMetric?)] = [
-            ("Session", snapshot.account?.session),
-            ("Weekly", snapshot.account?.weekly),
-            ("Weekly Opus", snapshot.account?.weeklyOpus)
-        ]
-        for provider in [snapshot.chatGPT, snapshot.antigravity].compactMap({ $0 }) {
-            for item in provider.metrics {
-                metrics.append((item.id, item.metric))
-            }
-        }
-        for (name, metric) in metrics {
-            guard let metric else { cycleObs[name] = nil; continue }
+        for item in AIProvider.allCases.compactMap(snapshot.limits(for:)).flatMap(\.metrics) {
+            let (name, metric) = (item.id, item.metric)
             let key = NotificationPolicy.cycleKey(for: metric.resetsAt)
             if DemoData.isEnabled {
                 // Seed a synthetic baseline so the demo shows a live projection now
                 // (real mode gathers ~15 min of real observation first).
-                cycleObs[name] = (key, max(0, metric.percent - 14), now.addingTimeInterval(-90 * 60))
+                cycleObs[name] = (key, max(0, metric.percent - (metric.resetsAt.map { $0.timeIntervalSince(now) > 86_400 } ?? false ? 0.4 : 14)), now.addingTimeInterval(-90 * 60))
                 continue
             }
             if cycleObs[name]?.cycleKey != key {
@@ -286,7 +249,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The burn projection for a named account metric at `now` — drive from a
+    /// The burn projection for a limit (by its id) at `now` — drive from a
     /// `TimelineView` so the "time to limit" ticks down live.
     func projection(for name: String, _ metric: UsageMetric, now: Date = Date()) -> UsageProjection {
         let obs = cycleObs[name]
@@ -302,7 +265,7 @@ final class AppModel: ObservableObject {
         switch ClaudeFolderAccess.requestAccess() {
         case .granted:
             lastGrantDeclinedAt = nil
-            await engine.updateConfiguration(Self.mergedConfig(for: settings))
+            await engine.clearLimits(for: .claude)
             await refresh()
         case .cancelled:
             lastGrantDeclinedAt = Date()
@@ -319,7 +282,6 @@ final class AppModel: ObservableObject {
     /// a cancelled re-pick leaves a recoverable state: the grant CTA returns.
     func changeClaudeFolderAccess() async {
         ClaudeFolderAccess.revoke()
-        await engine.updateConfiguration(Self.mergedConfig(for: settings))
         await grantClaudeFolderAccess()
     }
 
@@ -327,7 +289,7 @@ final class AppModel: ObservableObject {
     func grantCodexFolderAccess() async {
         switch CodexFolderAccess.requestAccess() {
         case .granted:
-            await engine.clearChatGPTCache()
+            await engine.clearLimits(for: .chatgpt)
             await refresh()
         case .cancelled:
             break
@@ -342,61 +304,45 @@ final class AppModel: ObservableObject {
 
     func changeCodexFolderAccess() async {
         CodexFolderAccess.revoke()
-        await engine.clearChatGPTCache()
+        await engine.clearLimits(for: .chatgpt)
         await grantCodexFolderAccess()
     }
 
-    /// Engine roots = the security-scoped grant (if any) + the user's configured /
-    /// default roots, de-duplicated.
-    @MainActor
-    private static func mergedConfig(for settings: AppSettings) -> EngineConfiguration {
-        var roots = ClaudeFolderAccess.scanRoots()
-        roots.append(contentsOf: settings.engineConfiguration.projectRoots)
+    /// Granted folder (if any) + configured or default folders, de-duplicated.
+    private var engineConfiguration: EngineConfiguration {
         var seen = Set<String>()
-        roots = roots.filter { seen.insert($0.standardizedFileURL.path).inserted }
-        return EngineConfiguration(projectRoots: roots,
-                                   refreshInterval: settings.engineConfiguration.refreshInterval)
+        let roots = (ClaudeFolderAccess.scanRoots() + settings.projectRoots)
+            .filter { seen.insert($0.standardizedFileURL.path).inserted }
+        return EngineConfiguration(projectRoots: roots, refreshInterval: settings.refreshInterval,
+                                   enabledProviders: Set(visibleProviders))
     }
 
-    #if !APPSTORE
-    func signInInBrowser(_ provider: AIProvider) async {
-        guard signingInProvider == nil else { return }
-        signingInProvider = provider
-        authNotice = nil
-        let result = await BrowserAuthLauncher.signIn(provider: provider)
-        signingInProvider = nil
-        switch result {
-        case .success:
-            switch provider {
-            case .claude:      await engine.clearAccountCache()
-            case .chatgpt:     await engine.clearChatGPTCache()
-            case .antigravity: await engine.clearAntigravityCache()
-            }
-            await refresh()
-        case .failure(let error):
-            authNotice = error.localizedDescription
-        }
+    // MARK: - Provider tools
+
+    private func detectTools() async {
+        let (claude, codex) = (claudeDirectory(), codexDirectory())
+        let status = await Task.detached(priority: .utility) {
+            Self.readToolStatus(claude: claude, codex: codex)
+        }.value
+        if status != tools { tools = status }
     }
 
-    func signOut(_ provider: AIProvider) async {
-        await BrowserAuthLauncher.signOut(provider: provider)
-        var snap = snapshot
-        switch provider {
-        case .claude:
-            await engine.clearAccountCache()
-            snap.account = nil
-            notifier.reset()
-        case .chatgpt:
-            await engine.clearChatGPTCache()
-            snap.chatGPT = nil
-        case .antigravity:
-            await engine.clearAntigravityCache()
-            snap.antigravity = nil
-        }
-        snapshot = snap
+    /// Ask a provider's source again at once (after connecting or signing in).
+    func limitsSourceChanged(_ provider: AIProvider) async {
+        await engine.clearLimits(for: provider)
+        await detectTools()
         await refresh()
     }
-    #endif
+
+    func setSigningIn(_ provider: AIProvider?) { signingInProvider = provider }
+
+    /// Scan MCP servers and skills (names and counts only) off the main thread.
+    func refreshConfigAudit() async {
+        #if !APPSTORE
+        if DemoData.isEnabled { configAudit = DemoData.configAudit; return }
+        configAudit = await Task.detached(priority: .utility) { ConfigAuditScanner.scan() }.value
+        #endif
+    }
 
     // MARK: - Settings application
 
@@ -404,19 +350,19 @@ final class AppModel: ObservableObject {
         guard didFinishInit else { return }
         settings.save()
 
-        let newConfig = Self.mergedConfig(for: settings)
-        let previousConfig = Self.mergedConfig(for: previous)
-        let rootsChanged = newConfig.projectRoots != previousConfig.projectRoots
         let intervalChanged = settings.refreshIntervalMinutes != previous.refreshIntervalMinutes
-
-        if newConfig != previousConfig {
-            // One ordered task: the refresh must not race the config update,
-            // or it can scan the OLD roots.
+        if settings.projectRootPaths != previous.projectRootPaths
+            || settings.providerVisibility != previous.providerVisibility {
+            Task { await refresh() }
+        }
+        #if !APPSTORE
+        if settings.liveChatGPTLimits != previous.liveChatGPTLimits {
             Task {
-                await engine.updateConfiguration(newConfig)
-                if rootsChanged { await self.refresh() }
+                await engine.clearLimits(for: .chatgpt)
+                await refresh()
             }
         }
+        #endif
         // Sample-data toggle: `settings.save()` above already wrote the flag the
         // `DemoData.isEnabled` gate reads, so a refresh now swaps synthetic ↔ real
         // data straight away.
@@ -487,8 +433,8 @@ final class AppModel: ObservableObject {
         autoRefreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { break }
-                let base = self.settings.engineConfiguration.refreshInterval
-                let interval = AccountRefreshPolicy.interval(for: self.snapshot.account, base: base)
+                let interval = AccountRefreshPolicy.interval(peakPercent: self.snapshot.peakLimitPercent,
+                                                             base: self.settings.refreshInterval)
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 if Task.isCancelled { break }
                 await self.refresh()

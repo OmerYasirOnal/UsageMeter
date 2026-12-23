@@ -51,6 +51,7 @@ public struct OptimizationInsight: Identifiable, Equatable, Sendable {
 public enum OptimizationAdvisor {
     public static func analyze(
         snapshot: EngineSnapshot,
+        configAudit: ConfigAuditReport? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [OptimizationInsight] {
@@ -71,7 +72,7 @@ public enum OptimizationAdvisor {
         if let projectTip = projectConcentrationInsight(stats: snapshot.claudeCode) {
             results.append(projectTip)
         }
-        if let configTip = configOverheadInsight(audit: snapshot.configAudit) {
+        if let configTip = configOverheadInsight(audit: configAudit) {
             results.append(configTip)
         }
 
@@ -218,18 +219,21 @@ public enum OptimizationAdvisor {
     }
 
     private static func configOverheadInsight(audit: ConfigAuditReport?) -> OptimizationInsight? {
-        guard let audit, audit.hasFindings else { return nil }
-        if audit.totalMCPCount >= 6 || audit.totalSkillCount >= 20 {
-            let est = DailyBudgetPolicy.compactTokens(audit.estimatedSessionOverheadTokens)
-            return OptimizationInsight(
-                id: "config-overhead",
-                severity: audit.totalMCPCount >= 10 ? .action : .tip,
-                category: .config,
-                title: "\(audit.totalMCPCount) MCP servers & \(audit.totalSkillCount) skills installed",
-                detail: "Each session loads ~\(est) extra context tokens for tool schemas and skill metadata. Disabling unused MCPs or skills cuts recurring input & cache-write cost.",
-                tag: "~\(est)/session"
-            )
-        }
-        return nil
+        guard let audit,
+              let heaviest = AIProvider.allCases.max(by: {
+                  audit.estimatedOverheadTokens(for: $0) < audit.estimatedOverheadTokens(for: $1)
+              }) else { return nil }
+        let servers = audit.mcpServers.filter { $0.source == heaviest }.count
+        let skills = audit.skillDirectories.filter { $0.source == heaviest }.reduce(0) { $0 + $1.count }
+        guard servers >= 6 || skills >= 20 else { return nil }
+        let estimate = DailyBudgetPolicy.compactTokens(audit.estimatedOverheadTokens(for: heaviest))
+        return OptimizationInsight(
+            id: "config-overhead",
+            severity: .tip,
+            category: .config,
+            title: "\(heaviest.displayName) has \(servers) MCP servers and \(skills) skills configured",
+            detail: "Tool schemas and skill descriptions can add up to roughly \(estimate) tokens of context per session. Turning off the ones you don't use frees that space.",
+            tag: "≈\(estimate)"
+        )
     }
 }

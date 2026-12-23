@@ -17,6 +17,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+./Scripts/check_version.sh
 
 APP_NAME="UsageMeter"
 BUNDLE_ID="com.omeryasir.usagemeter"   # unified with the App Store target (project.yml)
@@ -43,9 +44,12 @@ MACOS_DIR="${CONTENTS}/MacOS"
 RES_DIR="${CONTENTS}/Resources"
 
 echo "▸ Building ${APP_NAME} ${VERSION} (build ${BUILD}, ${CONFIG})…"
-swift build -c "${CONFIG}" --product "${APP_NAME}"
+# A download must run on Apple silicon and Intel; a local build only needs this Mac.
+ARCHS=()
+[[ "${MODE}" == "release" ]] && ARCHS=(--arch arm64 --arch x86_64)
+swift build -c "${CONFIG}" --product "${APP_NAME}" ${ARCHS[@]+"${ARCHS[@]}"}
 
-BIN_PATH="$(swift build -c "${CONFIG}" --product "${APP_NAME}" --show-bin-path)/${APP_NAME}"
+BIN_PATH="$(swift build -c "${CONFIG}" --product "${APP_NAME}" ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/${APP_NAME}"
 if [[ ! -x "${BIN_PATH}" ]]; then
   echo "✗ Executable not found at ${BIN_PATH}" >&2
   exit 1
@@ -87,7 +91,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>  <string>15.0</string>
     <key>LSUIElement</key>             <true/>
     <key>NSHighResolutionCapable</key> <true/>
-    <key>NSHumanReadableCopyright</key><string>UsageMeter — local, privacy-first Claude usage meter.</string>
+    <key>NSHumanReadableCopyright</key><string>UsageMeter: local, privacy-first AI usage meter.</string>
 </dict>
 </plist>
 PLIST
@@ -95,7 +99,7 @@ PLIST
 if [[ "${MODE}" == "release" ]]; then
   # -------- Developer ID signing + notarization --------
   DEVID_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-      | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"$/\1/')"
+      | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"$/\1/' || true)"
   if [[ -z "${DEVID_IDENTITY}" ]]; then
     echo "✗ No 'Developer ID Application' identity in the keychain." >&2
     echo "  Create one at https://developer.apple.com/account/resources/certificates/add" >&2
@@ -137,7 +141,7 @@ if [[ "${MODE}" == "release" ]]; then
   echo "▸ Stapling the ticket…"
   xcrun stapler staple "${APP_DIR}"
   xcrun stapler validate "${APP_DIR}"
-  spctl --assess --type execute --verbose=4 "${APP_DIR}" || true
+  spctl --assess --type execute --verbose=4 "${APP_DIR}"
 
   # Re-zip the STAPLED app so the download works fully offline.
   rm -f "${ZIP_PATH}"
