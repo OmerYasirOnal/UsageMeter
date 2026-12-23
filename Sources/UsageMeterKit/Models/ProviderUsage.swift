@@ -1,0 +1,62 @@
+import Foundation
+
+/// Supported AI providers whose account usage limits UsageMeter can track.
+public enum AIProvider: String, Codable, Sendable, CaseIterable, Identifiable {
+    case claude
+    case chatgpt
+    case antigravity
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .claude: return "Claude"
+        case .chatgpt: return "ChatGPT"
+        case .antigravity: return "AGY"
+        }
+    }
+}
+
+/// One labeled usage limit bucket for a provider (e.g. "5-Hour Limit", "Weekly Limit",
+/// "Gemini 5h"). `metric.percent` is always normalized to 0...100 *used*.
+public struct ProviderLimitMetric: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+    public var metric: UsageMetric
+
+    public init(id: String, label: String, metric: UsageMetric) {
+        self.id = id
+        self.label = label
+        self.metric = metric
+    }
+}
+
+/// Normalized account usage snapshot for an external AI provider (ChatGPT, AGY).
+public struct ProviderUsage: Codable, Sendable, Equatable {
+    public var provider: AIProvider
+    /// Optional subscription/tier label (e.g. "Plus", "Pro").
+    public var planLabel: String?
+    /// Ordered list of usage limit metrics (e.g. 5h first, then weekly).
+    public var metrics: [ProviderLimitMetric]
+    /// When these numbers were fetched.
+    public var fetchedAt: Date?
+
+    public init(
+        provider: AIProvider,
+        planLabel: String? = nil,
+        metrics: [ProviderLimitMetric] = [],
+        fetchedAt: Date? = nil
+    ) {
+        self.provider = provider
+        self.planLabel = planLabel
+        self.metrics = metrics
+        self.fetchedAt = fetchedAt
+    }
+
+    public var hasAnyMetric: Bool { !metrics.isEmpty }
+
+    /// Highest utilization across this provider's buckets.
+    public var peakPercent: Double {
+        metrics.map(\.metric.percent).max() ?? 0
+    }
+}

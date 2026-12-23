@@ -15,6 +15,10 @@ public actor DataEngine {
     private let claudeCode: ClaudeCodeSource
     private let statusClient: any StatusClient
     private let accountClient: any AccountUsageClient
+    private let chatGPTClient: any ProviderUsageClient
+    private let antigravityClient: any ProviderUsageClient
+    private let enableConfigAudit: Bool
+    private let enableCodexLocalScan: Bool
     private let statusStore: StatusStore
 
     /// Last good status (Source C), seeded from disk so launch shows it instantly.
@@ -27,7 +31,17 @@ public actor DataEngine {
     /// can show how old it is.
     private var lastAccountFetchAt: Date?
     private var lastAccount: AccountUsage?
+    private var lastChatGPTFetchAt: Date?
+    private var lastChatGPT: ProviderUsage?
+    private var lastAntigravityFetchAt: Date?
+    private var lastAntigravity: ProviderUsage?
+    private var lastConfigAuditAt: Date?
+    private var lastConfigAudit: ConfigAuditReport?
+    private var lastCodexLocalScanAt: Date?
+    private var lastCodexLocal: ProviderLocalStats?
     private static let accountFloor: TimeInterval = 60
+    private static let codexLocalFloor: TimeInterval = 120
+    private static let configAuditFloor: TimeInterval = 10 * 60
     /// How long a last-good account value may be served after a FAILED fetch
     /// before degrading to local-only. Bounded so a dead session (401 → nil)
     /// can't show stale numbers forever, while a transient blip (offline, 5xx,
@@ -40,6 +54,10 @@ public actor DataEngine {
         statusStore: StatusStore = StatusStore(),
         statusClient: any StatusClient = LiveStatusClient(),
         accountClient: any AccountUsageClient = LocalOnlyAccountUsageClient(),
+        chatGPTClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .chatgpt),
+        antigravityClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .antigravity),
+        enableConfigAudit: Bool = false,
+        enableCodexLocalScan: Bool = false,
         pricing: Pricing = .loadFromMainBundle(),
         calendar: Calendar = .current,
         claudeCodeSource: ClaudeCodeSource? = nil
@@ -48,6 +66,10 @@ public actor DataEngine {
         self.statusStore = statusStore
         self.statusClient = statusClient
         self.accountClient = accountClient
+        self.chatGPTClient = chatGPTClient
+        self.antigravityClient = antigravityClient
+        self.enableConfigAudit = enableConfigAudit
+        self.enableCodexLocalScan = enableCodexLocalScan
         self.claudeCode = claudeCodeSource
             ?? LocalClaudeCodeSource(store: recordStore, pricing: pricing, calendar: calendar)
         self.lastStatus = statusStore.load()
@@ -115,21 +137,96 @@ public actor DataEngine {
         return usage
     }
 
-    /// Full refresh of all sources, returning a unified snapshot. Source C and A
-    /// run concurrently; Source B is local/fast and runs inline.
+    /// Refresh ChatGPT usage limits. Floor-guarded + stale-TTL resilient, decoupled
+    /// from Claude and AGY so a failure here never affects other sources.
+    public func refreshChatGPT(now: Date = Date()) async -> ProviderUsage? {
+        if let last = lastChatGPTFetchAt, now.timeIntervalSince(last) < Self.accountFloor {
+            return lastChatGPT
+        }
+        let fetched = (try? await chatGPTClient.currentUsage()) ?? nil
+        guard var usage = fetched else {
+            if let lastGood = lastChatGPT, let fetchedAt = lastGood.fetchedAt,
+               now.timeIntervalSince(fetchedAt) < Self.accountStaleTTL {
+                return lastGood
+            }
+            lastChatGPT = nil
+            return nil
+        }
+        usage.fetchedAt = now
+        lastChatGPT = usage
+        lastChatGPTFetchAt = now
+        return usage
+    }
+
+    /// Refresh AGY (Antigravity) usage limits. Floor-guarded + stale-TTL resilient.
+    public func refreshAntigravity(now: Date = Date()) async -> ProviderUsage? {
+        if let last = lastAntigravityFetchAt, now.timeIntervalSince(last) < Self.accountFloor {
+            return lastAntigravity
+        }
+        let fetched = (try? await antigravityClient.currentUsage()) ?? nil
+        guard var usage = fetched else {
+            if let lastGood = lastAntigravity, let fetchedAt = lastGood.fetchedAt,
+               now.timeIntervalSince(fetchedAt) < Self.accountStaleTTL {
+                return lastGood
+            }
+            lastAntigravity = nil
+            return nil
+        }
+        usage.fetchedAt = now
+        lastAntigravity = usage
+        lastAntigravityFetchAt = now
+        return usage
+    }
+
+    /// Refresh local Codex session stats (at most every 2 minutes; disabled in App Store build).
+    public func refreshCodexLocal(now: Date = Date()) -> ProviderLocalStats? {
+        guard enableCodexLocalScan else { return nil }
+        if let last = lastCodexLocalScanAt, now.timeIntervalSince(last) < Self.codexLocalFloor {
+            return lastCodexLocal
+        }
+        let stats = CodexLocalUsageScanner.scan(now: now)
+        lastCodexLocal = stats
+        lastCodexLocalScanAt = now
+        return stats
+    }
+
+    /// Refresh MCP & Skills context audit (at most every 10 minutes; disabled in App Store build).
+    public func refreshConfigAudit(now: Date = Date()) -> ConfigAuditReport? {
+        guard enableConfigAudit else { return nil }
+        if let last = lastConfigAuditAt, now.timeIntervalSince(last) < Self.configAuditFloor {
+            return lastConfigAudit
+        }
+        let report = ConfigAuditScanner.scan(now: now)
+        lastConfigAudit = report
+        lastConfigAuditAt = now
+        return report
+    }
+
+    /// Full refresh of all sources, returning a unified snapshot. Network/CLI
+    /// sources run concurrently; Source B is local/fast and runs inline.
     public func refreshAll() async -> EngineSnapshot {
         async let statusTask = refreshStatus()
         async let accountTask = refreshAccount()
+        async let chatGPTTask = refreshChatGPT()
+        async let antigravityTask = refreshAntigravity()
         let stats = refreshClaudeCode()
+        let codexStats = refreshCodexLocal()
+        let audit = refreshConfigAudit()
         // Capture synchronously BEFORE suspending so actor reentrancy during the
         // awaits cannot make the returned snapshot internally inconsistent.
         let updated = claudeCode.lastUpdated
         let status = await statusTask
         let account = await accountTask
+        let chatGPT = await chatGPTTask
+        let antigravity = await antigravityTask
         return EngineSnapshot(
             claudeCode: stats,
+            codexLocal: codexStats,
             status: status,
             account: account,
+            chatGPT: chatGPT,
+            antigravity: antigravity,
+            configAudit: audit,
             lastUpdated: updated
         )
     }
@@ -142,11 +239,23 @@ public actor DataEngine {
         lastAccountFetchAt = nil
     }
 
+    public func clearChatGPTCache() {
+        lastChatGPT = nil
+        lastChatGPTFetchAt = nil
+    }
+
+    public func clearAntigravityCache() {
+        lastAntigravity = nil
+        lastAntigravityFetchAt = nil
+    }
+
     /// Clear all cached state.
     public func resetCache() {
         claudeCode.reset()
         statusStore.clear()
         lastStatus = nil
         clearAccountCache()
+        clearChatGPTCache()
+        clearAntigravityCache()
     }
 }

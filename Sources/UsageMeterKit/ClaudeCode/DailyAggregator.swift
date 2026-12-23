@@ -54,6 +54,9 @@ public struct DailyAggregator: @unchecked Sendable {
         var totalByFamily: [ModelFamily: TokenUsage] = [:]
         var todayByFamily: [ModelFamily: TokenUsage] = [:]
         var byModel: [ModelFamily: TokenUsage] = [:]
+        var byExactModelUsage: [String: TokenUsage] = [:]
+        var byExactModelCount: [String: Int] = [:]
+        var byExactModelProjects: [String: [String: Int]] = [:]
         var byProject: [String: TokenUsage] = [:]
         var byProjectFamily: [String: [ModelFamily: TokenUsage]] = [:]
         var byDay: [String: TokenUsage] = [:]
@@ -61,10 +64,14 @@ public struct DailyAggregator: @unchecked Sendable {
 
         for record in unique {
             let family = record.family
+            let exactID = ModelDisplayName.normalizeID(record.model)
             total += record.usage
             totalByFamily[family, default: .zero] += record.usage
 
             byModel[family, default: .zero] += record.usage
+            byExactModelUsage[exactID, default: .zero] += record.usage
+            byExactModelCount[exactID, default: 0] += 1
+            byExactModelProjects[exactID, default: [:]][record.projectID, default: 0] += record.usage.totalTokens
             byProject[record.projectID, default: .zero] += record.usage
             byProjectFamily[record.projectID, default: [:]][family, default: .zero] += record.usage
 
@@ -81,6 +88,25 @@ public struct DailyAggregator: @unchecked Sendable {
         let modelUsages: [ModelUsage] = byModel
             .map { ModelUsage(family: $0.key, usage: $0.value,
                               estimatedCost: calculator.cost(usage: $0.value, family: $0.key)) }
+            .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
+
+        let exactModelUsages: [ExactModelUsage] = byExactModelUsage
+            .map { (modelID, usage) in
+                let family = ModelFamily(modelIdentifier: modelID)
+                let topProjects = (byExactModelProjects[modelID] ?? [:])
+                    .sorted { $0.value > $1.value }
+                    .prefix(3)
+                    .map { ProjectName.display(forSlug: $0.key) }
+                return ExactModelUsage(
+                    provider: .claude,
+                    modelID: modelID,
+                    displayName: ModelDisplayName.format(modelID),
+                    usage: usage,
+                    recordCount: byExactModelCount[modelID] ?? 0,
+                    topProjects: topProjects,
+                    estimatedCost: calculator.cost(usage: usage, family: family)
+                )
+            }
             .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
 
         let projectUsages: [ProjectUsage] = byProject
@@ -133,6 +159,7 @@ public struct DailyAggregator: @unchecked Sendable {
             today: today,
             todayEstimatedCost: calculator.totalCost(todayByFamily),
             byModel: modelUsages,
+            byExactModel: exactModelUsages,
             byProject: projectUsages,
             byDay: dailyUsages,
             byProjectModel: projectModelUsages,

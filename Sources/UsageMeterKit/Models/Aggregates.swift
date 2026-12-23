@@ -111,6 +111,8 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
     public var todayEstimatedCost: Double?
 
     public var byModel: [ModelUsage]
+    /// Version-preserving breakdown (e.g. "Claude Opus 4.5" vs "Claude Opus 4.6").
+    public var byExactModel: [ExactModelUsage]
     public var byProject: [ProjectUsage]
     public var byDay: [DailyUsage]
     /// (Project, model family) pairs — all time (no per-day bucket is kept
@@ -138,6 +140,7 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
         today: TokenUsage = .zero,
         todayEstimatedCost: Double? = nil,
         byModel: [ModelUsage] = [],
+        byExactModel: [ExactModelUsage] = [],
         byProject: [ProjectUsage] = [],
         byDay: [DailyUsage] = [],
         byProjectModel: [ProjectModelUsage] = [],
@@ -152,6 +155,7 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
         self.today = today
         self.todayEstimatedCost = todayEstimatedCost
         self.byModel = byModel
+        self.byExactModel = byExactModel
         self.byProject = byProject
         self.byDay = byDay
         self.byProjectModel = byProjectModel

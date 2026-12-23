@@ -20,20 +20,40 @@ public struct EngineConfiguration: Sendable, Equatable {
 /// An immutable, Sendable snapshot of everything the UI renders.
 public struct EngineSnapshot: Sendable, Equatable {
     public var claudeCode: ClaudeCodeStats
+    public var codexLocal: ProviderLocalStats?
     public var status: ServiceStatus?
     public var account: AccountUsage?
+    public var chatGPT: ProviderUsage?
+    public var antigravity: ProviderUsage?
+    public var configAudit: ConfigAuditReport?
     public var lastUpdated: Date?
 
     public init(
         claudeCode: ClaudeCodeStats = .empty,
+        codexLocal: ProviderLocalStats? = nil,
         status: ServiceStatus? = nil,
         account: AccountUsage? = nil,
+        chatGPT: ProviderUsage? = nil,
+        antigravity: ProviderUsage? = nil,
+        configAudit: ConfigAuditReport? = nil,
         lastUpdated: Date? = nil
     ) {
         self.claudeCode = claudeCode
+        self.codexLocal = codexLocal
         self.status = status
         self.account = account
+        self.chatGPT = chatGPT
+        self.antigravity = antigravity
+        self.configAudit = configAudit
         self.lastUpdated = lastUpdated
+    }
+
+    /// Additional providers (ChatGPT, AGY) that currently have at least one metric.
+    public var activeExtraProviders: [ProviderUsage] {
+        [chatGPT, antigravity].compactMap { provider in
+            guard let provider, provider.hasAnyMetric else { return nil }
+            return provider
+        }
     }
 
     public static let empty = EngineSnapshot()
