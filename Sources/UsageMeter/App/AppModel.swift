@@ -33,6 +33,14 @@ final class AppModel: ObservableObject {
     /// Source A bridge (login cookies + discovered endpoint). Observed by the UI.
     /// Compiled out of the local-only App Store build (no claude.ai login).
     let accountAuth: AccountAuth
+    /// ChatGPT WebView auth bridge (isolated cookie store).
+    let chatGPTAuth: ChatGPTAuth
+    /// Whether the local `agy` CLI binary is installed on this Mac.
+    var isAntigravityCLIInstalled: Bool { AntigravityCLIRunner.resolveBinaryPath() != nil }
+    /// Whether Claude Code's local Keychain OAuth session is present (zero-login).
+    var hasLocalClaudeOAuth: Bool { ClaudeKeychainTokenProvider.hasCredentials() }
+    /// Whether Codex CLI's local OAuth file (`~/.codex/auth.json`) is present (zero-login).
+    var hasLocalCodexAuth: Bool { CodexLocalAuthProvider.hasLocalAuth() }
     #endif
 
     private let engine: DataEngine
@@ -57,36 +65,61 @@ final class AppModel: ObservableObject {
         let loaded = AppSettings.load()
 
         #if APPSTORE
-        // Local-only App Store build: no claude.ai login / unofficial endpoint
+        // Local-only App Store build: no claude.ai / ChatGPT login or external CLI
         // (Source B + C only). Clean App Review, "100% private, no account needed".
         let accountClient: any AccountUsageClient = LocalOnlyAccountUsageClient()
+        let chatGPTClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .chatgpt)
+        let antigravityClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .antigravity)
         #else
         let auth = AccountAuth()
         self.accountAuth = auth
-        // The live account client: captured-value fallback + auth reconciliation
-        // are routed THROUGH the client so Source A stays behind the protocol.
-        let accountClient = LiveAccountUsageClient(
+        let webAccountClient = LiveAccountUsageClient(
             session: auth,
             endpoint: auth,
             captured: auth,
-            // Replay with the SAME user agent as the login WebView: Cloudflare's
-            // clearance cookie is UA-bound, and replaying WebView cookies under a
-            // different UA reads as bot traffic — the prime suspect for sessions
-            // being killed server-side within the hour (2026-07-02 incident).
             extraHeaders: ["User-Agent": AccountLoginView.safariUserAgent],
             onAuthResult: { [weak auth] ok in
                 Task { @MainActor in auth?.setAuthenticated(ok) }
             }
-            // NOTE: cookie write-back (onSetCookies/auth.storeCookies) is
-            // deliberately NOT wired. Re-storing cookies via HTTPCookie can drop
-            // attributes (HttpOnly) and desync the WebKit store — it coincided
-            // with repeated same-day logouts. The Kit capability + tests stay
-            // for a future, better-understood attempt.
         )
+        // Prefer Claude Code's local Keychain OAuth session (zero login screen),
+        // falling back to the WebView cookie session when needed.
+        let accountClient = CompositeAccountUsageClient(clients: [
+            ClaudeOAuthUsageClient(tokenProvider: ClaudeKeychainTokenProvider()),
+            webAccountClient
+        ])
+
+        let gptAuth = ChatGPTAuth()
+        self.chatGPTAuth = gptAuth
+        let webChatGPTClient = LiveChatGPTUsageClient(
+            session: gptAuth,
+            endpoint: gptAuth,
+            captured: gptAuth,
+            extraHeaders: ["User-Agent": AccountLoginView.safariUserAgent],
+            onAuthResult: { [weak gptAuth] ok in
+                Task { @MainActor in gptAuth?.setAuthenticated(ok) }
+            }
+        )
+        // Prefer local Codex CLI OAuth (`~/.codex/auth.json` + session fallback),
+        // falling back to the chatgpt.com WebView session when needed.
+        let chatGPTClient = CompositeProviderUsageClient(provider: .chatgpt, clients: [
+            CodexOAuthChatGPTClient(authProvider: CodexLocalAuthProvider()),
+            webChatGPTClient
+        ])
+        let antigravityClient = LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
+        #endif
+        #if APPSTORE
+        let enableLocalExtras = false
+        #else
+        let enableLocalExtras = true
         #endif
         self.engine = DataEngine(
             configuration: Self.mergedConfig(for: loaded),
-            accountClient: accountClient
+            accountClient: accountClient,
+            chatGPTClient: chatGPTClient,
+            antigravityClient: antigravityClient,
+            enableConfigAudit: enableLocalExtras,
+            enableCodexLocalScan: enableLocalExtras
         )
 
         var initial = loaded
@@ -119,6 +152,12 @@ final class AppModel: ObservableObject {
             .sink { [weak self] _ in Task { await self?.refresh() } }
             .store(in: &cancellables)
         auth.$lastCaptured.dropFirst()
+            .sink { [weak self] _ in Task { await self?.refresh() } }
+            .store(in: &cancellables)
+        gptAuth.$endpointInfo.dropFirst()
+            .sink { [weak self] _ in Task { await self?.refresh() } }
+            .store(in: &cancellables)
+        gptAuth.$lastCaptured.dropFirst()
             .sink { [weak self] _ in Task { await self?.refresh() } }
             .store(in: &cancellables)
         #endif
@@ -174,7 +213,7 @@ final class AppModel: ObservableObject {
     func refresh() async {
         if DemoData.isEnabled {
             snapshot = DemoData.snapshot(); hasLoadedOnce = true; hasCompletedFirstRefresh = true
-            updateCycleObservations(snapshot.account)
+            updateCycleObservations(snapshot)
             return
         }
         // Coalesce: if a refresh is already running, mark one trailing re-run and
@@ -187,8 +226,10 @@ final class AppModel: ObservableObject {
             snapshot = await engine.refreshAll()
             hasLoadedOnce = true
             hasCompletedFirstRefresh = true
-            updateCycleObservations(snapshot.account)
+            updateCycleObservations(snapshot)
             await notifier.evaluate(snapshot.account,
+                                    chatGPT: snapshot.chatGPT,
+                                    antigravity: snapshot.antigravity,
                                     todayTokens: snapshot.claudeCode.today.totalTokens,
                                     dailyBudgetTokens: settings.dailyBudgetTokens,
                                     enabled: settings.notificationsEnabled)
@@ -233,10 +274,17 @@ final class AppModel: ObservableObject {
 
     /// Record the first % seen in the current reset-cycle for each metric, so the
     /// projection has a smoothed baseline. Keeps the earliest sample per cycle.
-    private func updateCycleObservations(_ account: AccountUsage?, now: Date = Date()) {
-        let metrics: [(String, UsageMetric?)] = [
-            ("Session", account?.session), ("Weekly", account?.weekly), ("Weekly Opus", account?.weeklyOpus)
+    private func updateCycleObservations(_ snapshot: EngineSnapshot, now: Date = Date()) {
+        var metrics: [(String, UsageMetric?)] = [
+            ("Session", snapshot.account?.session),
+            ("Weekly", snapshot.account?.weekly),
+            ("Weekly Opus", snapshot.account?.weeklyOpus)
         ]
+        for provider in [snapshot.chatGPT, snapshot.antigravity].compactMap({ $0 }) {
+            for item in provider.metrics {
+                metrics.append((item.id, item.metric))
+            }
+        }
         for (name, metric) in metrics {
             guard let metric else { cycleObs[name] = nil; continue }
             let key = NotificationPolicy.cycleKey(for: metric.resetsAt)
@@ -310,6 +358,15 @@ final class AppModel: ObservableObject {
         // coalesced away by the isRefreshing guard.
         var snap = snapshot
         snap.account = nil
+        snapshot = snap
+        await refresh()
+    }
+
+    func logOutChatGPT() async {
+        await chatGPTAuth.logout()
+        await engine.clearChatGPTCache()
+        var snap = snapshot
+        snap.chatGPT = nil
         snapshot = snap
         await refresh()
     }

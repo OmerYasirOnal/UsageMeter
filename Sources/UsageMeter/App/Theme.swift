@@ -107,6 +107,16 @@ enum Theme {
     static let corner: CGFloat = 12
     static let cardCorner: CGFloat = 14
 
+    /// Distinct identity colors for each AI provider — used in the 3-segment
+    /// menu-bar gauge and matching provider header dots in the popover/dashboard.
+    static func providerColor(_ provider: AIProvider) -> Color {
+        switch provider {
+        case .claude:      return data                                         // violet/fuchsia
+        case .chatgpt:     return Color(light: 0x0D9488, dark: 0x34D399)       // emerald/teal
+        case .antigravity: return Color(light: 0x2563EB, dark: 0x60A5FA)       // cobalt/sky blue
+        }
+    }
+
     /// Fixed-order categorical color for model-family IDENTITY (which model),
     /// not magnitude — the one deliberate departure from Kiln's single data
     /// hue. Order is fixed (ModelFamily's declared case order) and never

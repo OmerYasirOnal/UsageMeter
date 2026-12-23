@@ -1,6 +1,36 @@
 import Foundation
 import UsageMeterKit
 
+/// What text (if any) appears next to the menu-bar gauge icon.
+enum MenuBarReadout: String, CaseIterable, Equatable {
+    case highest        // highest active provider % across Claude / ChatGPT / AGY
+    case claude         // Claude session %
+    case chatgpt        // ChatGPT primary limit %
+    case antigravity    // AGY primary limit %
+    case tokens         // today's Claude Code tokens
+    case iconOnly       // gauge ring only
+
+    var label: String {
+        switch self {
+        case .highest:     return "Highest limit %"
+        case .claude:      return "Claude %"
+        case .chatgpt:     return "ChatGPT %"
+        case .antigravity: return "AGY %"
+        case .tokens:      return "Today's tokens"
+        case .iconOnly:    return "Icon only"
+        }
+    }
+
+    /// Cases available in the current build variant.
+    static var availableCases: [MenuBarReadout] {
+        #if APPSTORE
+        [.tokens, .iconOnly]
+        #else
+        allCases
+        #endif
+    }
+}
+
 /// User-facing settings, persisted in `UserDefaults`.
 struct AppSettings: Equatable {
     /// Override scan roots. Empty → use `ProjectScanner.defaultRoots()`.
@@ -8,10 +38,8 @@ struct AppSettings: Equatable {
     /// Refresh cadence in minutes (clamped to a polite minimum).
     var refreshIntervalMinutes: Double
     var launchAtLogin: Bool
-    /// Show today's Claude Code token count next to the menu-bar icon.
-    var showTokensInMenuBar: Bool
-    /// Show the account session % as the menu-bar title (Source A, when logged in).
-    var showPercentInMenuBar: Bool
+    /// What text appears next to the menu-bar gauge icon.
+    var menuBarReadout: MenuBarReadout
     /// Notify at 75/90% and when on track to hit a limit before reset.
     var notificationsEnabled: Bool
     /// Alert once per day when today's Claude Code usage crosses this many
@@ -26,23 +54,20 @@ struct AppSettings: Equatable {
 
     static let `default` = AppSettings(
         projectRootPaths: [],
-        refreshIntervalMinutes: 1,
+        refreshIntervalMinutes: 3,
         launchAtLogin: false,
-        showTokensInMenuBar: defaultShowTokensInMenuBar,
-        showPercentInMenuBar: true,
+        menuBarReadout: defaultMenuBarReadout,
         notificationsEnabled: true,
         dailyBudgetTokens: 0,
         appearance: .system,
         showSampleData: false
     )
 
-    /// The App Store build has no account %, so the menu bar would show a bare
-    /// glyph by default; start with today's token count visible there instead.
-    private static var defaultShowTokensInMenuBar: Bool {
+    private static var defaultMenuBarReadout: MenuBarReadout {
         #if APPSTORE
-        true
+        .tokens
         #else
-        false
+        .highest
         #endif
     }
 
@@ -68,32 +93,40 @@ struct AppSettings: Equatable {
         static let projectRoots = "settings.projectRootPaths"
         static let refreshMinutes = "settings.refreshIntervalMinutes"
         static let launchAtLogin = "settings.launchAtLogin"
-        static let showTokens = "settings.showTokensInMenuBar"
-        static let showPercent = "settings.showPercentInMenuBar"
+        static let menuBarReadout = "settings.menuBarReadout"
         static let notifications = "settings.notificationsEnabled"
         static let dailyBudgetTokens = "settings.dailyBudgetTokens"
         static let appearance = "settings.appearance"
         static let showSampleData = DemoData.defaultsKey   // shared with the demo gate
     }
 
-    /// Keys retired by the 1.3.0 estimated-dollar removal — read once by the
-    /// migration below, then deleted from disk.
+    /// Keys retired by earlier versions — migrated once on load.
     private enum LegacyKeys {
         static let showCost = "settings.showCostInMenuBar"
         static let showApiValue = "settings.showApiValue"
         static let dailyBudgetUSD = "settings.dailyBudgetUSD"
+        static let showTokens = "settings.showTokensInMenuBar"
+        static let showPercent = "settings.showPercentInMenuBar"
     }
 
-    /// One-time 1.3.0 migration: the estimated-dollar UI is gone. Users who
-    /// showed today's $ in the menu bar keep a figure there (now tokens); the
-    /// USD budget is removed rather than converted — a $→token conversion isn't
-    /// meaningful, so the token budget starts Off.
     private static func migrateLegacyKeys(defaults: UserDefaults) {
-        if defaults.object(forKey: LegacyKeys.showCost) != nil,
-           defaults.object(forKey: Keys.showTokens) == nil {
-            defaults.set(defaults.bool(forKey: LegacyKeys.showCost), forKey: Keys.showTokens)
+        if defaults.object(forKey: Keys.menuBarReadout) == nil {
+            if defaults.object(forKey: LegacyKeys.showPercent) != nil || defaults.object(forKey: LegacyKeys.showTokens) != nil {
+                let showPct = defaults.object(forKey: LegacyKeys.showPercent) == nil ? true : defaults.bool(forKey: LegacyKeys.showPercent)
+                let showTok = defaults.bool(forKey: LegacyKeys.showTokens)
+                let migrated: MenuBarReadout
+                #if APPSTORE
+                migrated = showTok ? .tokens : .iconOnly
+                #else
+                if showPct { migrated = .highest }
+                else if showTok { migrated = .tokens }
+                else { migrated = .iconOnly }
+                #endif
+                defaults.set(migrated.rawValue, forKey: Keys.menuBarReadout)
+            }
         }
-        for key in [LegacyKeys.showCost, LegacyKeys.showApiValue, LegacyKeys.dailyBudgetUSD] {
+        for key in [LegacyKeys.showCost, LegacyKeys.showApiValue, LegacyKeys.dailyBudgetUSD,
+                    LegacyKeys.showTokens, LegacyKeys.showPercent] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -108,13 +141,10 @@ struct AppSettings: Equatable {
             settings.refreshIntervalMinutes = defaults.double(forKey: Keys.refreshMinutes)
         }
         settings.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
-        // Only override build-specific / true defaults when the user has explicitly
-        // set the key — otherwise a missing key would silently read `false`.
-        if defaults.object(forKey: Keys.showTokens) != nil {
-            settings.showTokensInMenuBar = defaults.bool(forKey: Keys.showTokens)
-        }
-        if defaults.object(forKey: Keys.showPercent) != nil {
-            settings.showPercentInMenuBar = defaults.bool(forKey: Keys.showPercent)
+        if let raw = defaults.string(forKey: Keys.menuBarReadout),
+           let mode = MenuBarReadout(rawValue: raw),
+           MenuBarReadout.availableCases.contains(mode) {
+            settings.menuBarReadout = mode
         }
         if defaults.object(forKey: Keys.notifications) != nil {
             settings.notificationsEnabled = defaults.bool(forKey: Keys.notifications)
@@ -133,8 +163,7 @@ struct AppSettings: Equatable {
         defaults.set(projectRootPaths, forKey: Keys.projectRoots)
         defaults.set(refreshIntervalMinutes, forKey: Keys.refreshMinutes)
         defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
-        defaults.set(showTokensInMenuBar, forKey: Keys.showTokens)
-        defaults.set(showPercentInMenuBar, forKey: Keys.showPercent)
+        defaults.set(menuBarReadout.rawValue, forKey: Keys.menuBarReadout)
         defaults.set(notificationsEnabled, forKey: Keys.notifications)
         defaults.set(dailyBudgetTokens, forKey: Keys.dailyBudgetTokens)
         defaults.set(appearance.rawValue, forKey: Keys.appearance)

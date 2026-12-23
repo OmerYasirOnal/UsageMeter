@@ -1,45 +1,53 @@
 import AppKit
+import UsageMeterKit
 
-/// Renders the menu-bar gauge: a faint full-ring track plus a `fillColor` arc
-/// filled to `fraction`, starting at 12 o'clock and sweeping clockwise.
+/// Renders the menu-bar gauge: either a single full-ring track (App Store
+/// local-only build) or a 3-segment multi-provider ring where each provider
+/// (Claude, ChatGPT, AGY) owns a distinct colored arc that fills proportionally
+/// to its utilization.
 ///
 /// Unlike the template (alpha-only) image this replaced, the result is a
-/// **colored, non-template** image so the fill keeps its purple instead of being
-/// recolored monochrome by the menu-bar tint. It's built with an
-/// appearance-adaptive drawing handler and stroked with `NSColor` set methods, so
-/// both the track and the fill resolve against the *menu bar's* effective
-/// appearance at draw time — the menu bar can be dark even when the app is in
-/// light mode, and a bitmap baked for the app's appearance would read wrong there.
+/// **colored, non-template** image so each segment keeps its color instead of
+/// being recolored monochrome by the menu-bar tint.
 ///
 /// A live SwiftUI `Canvas` does NOT render inside a `MenuBarExtra` label —
 /// AppKit snapshots the label and `Canvas` draws blank (documented in
 /// docs/STATUS.md). That's why this is pre-rendered to an `NSImage`.
 enum MenuBarGaugeRenderer {
-    /// `fraction` is the 0...1 ring fill — callers compute it via
-    /// `GaugeGeometry` (session % or 5-hour-block elapsed time), which clamps.
-    /// `nil` (no session metric AND no active block) draws just the empty
-    /// track — the same "neutral, no claim" meaning the old glyph had with no
-    /// live account data. `fillColor` is then unused.
+    struct Segment {
+        /// 0...1 fill fraction, or `nil` when this provider has no data (empty track).
+        let fraction: Double?
+        let color: NSColor
+    }
+
+    /// Single-ring render (used by the local-only App Store build).
     static func render(fraction: Double?, fillColor: NSColor, pointSize: CGFloat = 16) -> NSImage {
         let image = NSImage(size: NSSize(width: pointSize, height: pointSize), flipped: false) { rect in
-            draw(in: rect, fraction: fraction, fillColor: fillColor)
+            drawSingle(in: rect, fraction: fraction, fillColor: fillColor)
             return true
         }
         image.isTemplate = false
         return image
     }
 
-    private static func draw(in rect: NSRect, fraction: Double?, fillColor: NSColor) {
+    /// Multi-segment ring render: divides the circle into `segments.count` equal
+    /// arcs with crisp gaps; each arc draws its own faint track and fills
+    /// clockwise according to its `fraction` in its own `color`.
+    static func render(segments: [Segment], pointSize: CGFloat = 16) -> NSImage {
+        let image = NSImage(size: NSSize(width: pointSize, height: pointSize), flipped: false) { rect in
+            drawSegmented(in: rect, segments: segments)
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    private static func drawSingle(in rect: NSRect, fraction: Double?, fillColor: NSColor) {
         let px = min(rect.width, rect.height)
         let center = CGPoint(x: rect.midX, y: rect.midY)
         let radius = px * 0.36
         let lineWidth = px * 0.14
 
-        // Full track, faint. A fixed mid-gray (not a dynamic label color) on
-        // purpose: a colored status-item image isn't reliably re-resolved in the
-        // menu bar's own (often dark-vibrant) appearance, so an appearance-keyed
-        // gray can come out low-contrast. Mid-gray at low alpha reads on a light
-        // OR dark menu bar.
         let track = arcPath(center: center, radius: radius, startDeg: 90, endDeg: 90 - 360)
         track.lineWidth = lineWidth
         track.lineCapStyle = .round
@@ -48,14 +56,36 @@ enum MenuBarGaugeRenderer {
 
         guard let fraction, fraction > 0 else { return }
 
-        // Filled arc, starting at 12 o'clock (90°), sweeping clockwise as
-        // `fraction` grows (decreasing angle in this math-convention,
-        // non-flipped coordinate space).
         let fill = arcPath(center: center, radius: radius, startDeg: 90, endDeg: 90 - fraction * 360)
         fill.lineWidth = lineWidth
         fill.lineCapStyle = .round
         fillColor.setStroke()
         fill.stroke()
+    }
+
+    private static func drawSegmented(in rect: NSRect, segments: [Segment]) {
+        let px = min(rect.width, rect.height)
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = px * 0.38
+        let lineWidth = px * 0.15
+
+        let spans = GaugeGeometry.segmentSpans(count: segments.count, gapDegrees: 24)
+        for (segment, span) in zip(segments, spans) {
+            // Faint track for this provider's third of the ring.
+            let track = arcPath(center: center, radius: radius, startDeg: span.startDeg, endDeg: span.endDeg)
+            track.lineWidth = lineWidth
+            track.lineCapStyle = .round
+            segment.color.withAlphaComponent(0.24).setStroke()
+            track.stroke()
+
+            guard let fraction = segment.fraction, fraction > 0 else { continue }
+            let endDeg = span.filledEndDeg(fraction: fraction)
+            let fill = arcPath(center: center, radius: radius, startDeg: span.startDeg, endDeg: endDeg)
+            fill.lineWidth = lineWidth
+            fill.lineCapStyle = .round
+            segment.color.setStroke()
+            fill.stroke()
+        }
     }
 
     /// Samples an arc as a path by linear angle interpolation — sidesteps
@@ -65,7 +95,7 @@ enum MenuBarGaugeRenderer {
     /// counterclockwise) — mirrors Scripts/icon/render.swift's `arcPath`.
     private static func arcPath(center: CGPoint, radius: CGFloat, startDeg: Double, endDeg: Double) -> NSBezierPath {
         let path = NSBezierPath()
-        let steps = 120
+        let steps = 36
         for i in 0...steps {
             let deg = startDeg + (endDeg - startDeg) * Double(i) / Double(steps)
             let rad = deg * .pi / 180

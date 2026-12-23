@@ -31,13 +31,17 @@ struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Image(nsImage: MenuBarGaugeRenderer.render(
-                    fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 30))
+                Image(nsImage: welcomeIcon)
                     .renderingMode(.original)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to UsageMeter").font(.title2.bold())
+                    #if APPSTORE
                     Text("Keep an eye on your Claude usage — privately, on this Mac.")
                         .font(.callout).foregroundStyle(.secondary)
+                    #else
+                    Text("Track your Claude, ChatGPT, and AGY limits — privately, on this Mac.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    #endif
                 }
             }
 
@@ -65,6 +69,18 @@ struct WelcomeView: View {
         .fixedSize(horizontal: false, vertical: true)
         .tint(Theme.accent)
         .managesActivationPolicy()
+    }
+
+    private var welcomeIcon: NSImage {
+        #if APPSTORE
+        MenuBarGaugeRenderer.render(fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 30)
+        #else
+        MenuBarGaugeRenderer.render(segments: [
+            .init(fraction: 0.72, color: NSColor(Theme.providerColor(.claude))),
+            .init(fraction: 0.55, color: NSColor(Theme.providerColor(.chatgpt))),
+            .init(fraction: 0.38, color: NSColor(Theme.providerColor(.antigravity)))
+        ], pointSize: 30)
+        #endif
     }
 
     /// Per-build primary CTA: the store build needs the ~/.claude grant to show

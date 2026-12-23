@@ -37,13 +37,19 @@ struct UsageMeterApp: App {
         }
         .windowResizability(.contentSize)
 
-        // claude.ai login (Source A) — compiled out of the local-only App Store build.
+        // claude.ai & ChatGPT login — compiled out of the local-only App Store build.
         #if !APPSTORE
         Window("Sign In to claude.ai", id: AppWindowID.accountLogin) {
             AccountLoginScreen(auth: model.accountAuth)
                 .environmentObject(model)
         }
         .defaultSize(width: 640, height: 760)
+
+        Window("Sign In to ChatGPT", id: AppWindowID.chatgptLogin) {
+            ChatGPTLoginScreen(auth: model.chatGPTAuth)
+                .environmentObject(model)
+        }
+        .defaultSize(width: 640, height: 740)
         #endif
     }
 }
@@ -51,5 +57,6 @@ struct UsageMeterApp: App {
 enum AppWindowID {
     static let dashboard = "dashboard"
     static let accountLogin = "account-login"
+    static let chatgptLogin = "chatgpt-login"
     static let welcome = "welcome"
 }

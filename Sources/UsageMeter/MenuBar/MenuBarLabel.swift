@@ -32,12 +32,8 @@ struct MenuBarLabel: View {
             // which is plenty for a 5-hour window.
             Image(nsImage: gaugeImage(now: Date()))
                 .renderingMode(.original)
-            if model.settings.showPercentInMenuBar, let session = model.snapshot.account?.session {
-                Text("\(session.displayPercent)%").monospacedDigit()
-            } else if model.settings.showTokensInMenuBar {
-                // Compact + monospaced so the status item doesn't change width
-                // every refresh and nudge neighboring icons.
-                Text(Formatting.tokens(model.snapshot.claudeCode.today.totalTokens)).monospacedDigit()
+            if let text = readoutText {
+                Text(text).monospacedDigit()
             }
         }
         .foregroundStyle(tint)
@@ -68,15 +64,36 @@ struct MenuBarLabel: View {
         }
     }
 
-    /// Live account session %, or `nil` when logged out / local-only. Drives both
-    /// the gauge fill fraction and its color.
+    /// Live account session %, or `nil` when logged out / local-only.
     private var sessionPercent: Double? { model.snapshot.account?.session?.percent }
 
-    /// The ring image: session % when available; otherwise the active 5-hour
-    /// block's elapsed-time fraction in `Theme.data` — deliberately no
-    /// amber/red escalation, elapsed time isn't a limit nearing. Neither →
-    /// the empty track (genuinely no claim to make).
+    /// The ring image:
+    /// - Full build (`!APPSTORE`): 3-segment ring (Claude = violet, ChatGPT = emerald,
+    ///   AGY = blue), each segment filling proportionally to that provider's primary
+    ///   limit utilization (0...100%).
+    /// - Local-only App Store build (`APPSTORE`): single ring showing the active
+    ///   5-hour block's elapsed-time fraction.
     private func gaugeImage(now: Date) -> NSImage {
+        #if !APPSTORE
+        let claudePercent = model.snapshot.account?.session?.percent
+            ?? model.snapshot.account?.weekly?.percent
+        let claudeFraction: Double? = claudePercent.map { GaugeGeometry.fillFraction(percent: $0) }
+            ?? model.snapshot.claudeCode.activeBlock.map {
+                GaugeGeometry.blockFraction(start: $0.start, end: $0.end, now: now)
+            }
+        let chatGPTPercent = model.snapshot.chatGPT?.metrics.first?.metric.percent
+        let agyPercent = model.snapshot.antigravity?.metrics.first?.metric.percent
+
+        let segments: [MenuBarGaugeRenderer.Segment] = [
+            .init(fraction: claudeFraction,
+                  color: NSColor(Theme.providerColor(.claude))),
+            .init(fraction: chatGPTPercent.map { GaugeGeometry.fillFraction(percent: $0) },
+                  color: NSColor(Theme.providerColor(.chatgpt))),
+            .init(fraction: agyPercent.map { GaugeGeometry.fillFraction(percent: $0) },
+                  color: NSColor(Theme.providerColor(.antigravity)))
+        ]
+        return MenuBarGaugeRenderer.render(segments: segments)
+        #else
         if let sessionPercent {
             return MenuBarGaugeRenderer.render(
                 fraction: GaugeGeometry.fillFraction(percent: sessionPercent),
@@ -88,16 +105,45 @@ struct MenuBarLabel: View {
                 fillColor: NSColor(Theme.data))
         }
         return MenuBarGaugeRenderer.render(fraction: nil, fillColor: NSColor(Theme.data))
+        #endif
+    }
+
+    /// Text shown beside the menu-bar gauge, driven by `AppSettings.menuBarReadout`.
+    private var readoutText: String? {
+        switch model.settings.menuBarReadout {
+        case .iconOnly:
+            return nil
+        case .tokens:
+            return Formatting.tokens(model.snapshot.claudeCode.today.totalTokens)
+        case .claude:
+            let pct = model.snapshot.account?.session?.displayPercent
+                ?? model.snapshot.account?.weekly?.displayPercent
+            return pct.map { "\($0)%" }
+        case .chatgpt:
+            return model.snapshot.chatGPT?.metrics.first.map { "\($0.metric.displayPercent)%" }
+        case .antigravity:
+            return model.snapshot.antigravity?.metrics.first.map { "\($0.metric.displayPercent)%" }
+        case .highest:
+            guard let peak = highestPrimaryPercent else { return nil }
+            return "\(Int(max(0, peak).rounded()))%"
+        }
+    }
+
+    private var highestPrimaryPercent: Double? {
+        let values: [Double] = [
+            model.snapshot.account?.session?.percent ?? model.snapshot.account?.weekly?.percent,
+            model.snapshot.chatGPT?.metrics.first?.metric.percent,
+            model.snapshot.antigravity?.metrics.first?.metric.percent
+        ].compactMap { $0 }
+        return values.max()
     }
 
     /// Menu-bar color means "act now": template-neutral all day, warning/danger
-    /// only when the session limit nears, status color only during an incident.
-    /// A permanently-colored item clashes with neighboring template icons and
-    /// trains the eye to ignore it.
+    /// only when the displayed/highest limit nears, status color only during an incident.
     private var tint: Color {
-        if let session = model.snapshot.account?.session {
-            if session.percent >= 90 { return Theme.danger }
-            if session.percent >= 75 { return Theme.warning }
+        if let peak = highestPrimaryPercent {
+            if peak >= 90 { return Theme.danger }
+            if peak >= 75 { return Theme.warning }
         }
         switch model.snapshot.status?.indicator {
         case .minor?, .major?, .critical?:

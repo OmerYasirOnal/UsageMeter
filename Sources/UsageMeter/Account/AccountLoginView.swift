@@ -16,10 +16,9 @@ final class LoginWebController: ObservableObject {
     var pendingEmail: String?
 
     init() {
-        // Mock mode loads a local fixture page — the email step makes no sense there.
-        let mock = ProcessInfo.processInfo.environment["USAGEMETER_MOCK_USAGE_URL"] != nil
-        let consentGranted = UserDefaults.standard.bool(forKey: "accountLoginConsentGranted")
-        flow = LoginFlowModel(skipEmailStep: mock, showConsentGate: !consentGranted)
+        // Open claude.ai's sign-in page directly (no intermediate email/consent
+        // gate) so users can click "Continue with Google" right away.
+        flow = LoginFlowModel(skipEmailStep: true, showConsentGate: false)
     }
 
     func reload() { webView?.reload() }

@@ -22,15 +22,19 @@ final class AccountAuth: ObservableObject, AccountSessionProviding, AccountEndpo
     @Published private(set) var lastCaptured: AccountUsage?
     @Published private(set) var captureCount = 0
 
-    /// Isolated, stable, persistent store — keeps UsageMeter's claude.ai login data
-    /// separate from any other WebKit usage, and lets logout wipe only this store.
-    let dataStore: WKWebsiteDataStore
+    /// Isolated, persistent store — created LAZILY only when a browser session
+    /// actually exists or the user opens the Sign In window. When the user relies
+    /// on local Claude Code OAuth, WebKit is never spun up at all (0 MB WebKit RAM).
+    private var _dataStore: WKWebsiteDataStore?
+    var dataStore: WKWebsiteDataStore {
+        if let existing = _dataStore { return existing }
+        let store = WKWebsiteDataStore(forIdentifier: Self.storeIdentifier)
+        _dataStore = store
+        return store
+    }
 
-    /// Invisible zero-frame WebView created at init: WITHOUT a live WebView the
-    /// network process for an identifier-based store never spins up, so
-    /// `getAllCookies` keeps returning [] after a relaunch even though the
-    /// cookies sit on disk — every headless replay then looks logged out. This
-    /// was the "app logs me out on every relaunch" incident (2026-07-02).
+    /// Short-lived zero-frame WebView used ONLY during post-launch cookie
+    /// reconciliation when a saved browser session exists, then released (`nil`).
     private var cookieWarmup: WKWebView?
 
     private let endpointStore: AccountEndpointStore
@@ -49,7 +53,6 @@ final class AccountAuth: ObservableObject, AccountSessionProviding, AccountEndpo
 
     init(endpointStore: AccountEndpointStore = AccountEndpointStore()) {
         self.endpointStore = endpointStore
-        self.dataStore = WKWebsiteDataStore(forIdentifier: Self.storeIdentifier)
         self.captureFileURL = UsageStore.defaultDirectory()
             .appendingPathComponent("account_capture.json", isDirectory: false)
         self.discoveryFileURL = UsageStore.defaultDirectory()
@@ -60,16 +63,15 @@ final class AccountAuth: ObservableObject, AccountSessionProviding, AccountEndpo
         self.endpointInfo = info
         self.isAuthenticated = info != nil // optimistic; first fetch (401) corrects it
 
-        // Wake the persisted cookie store (see `cookieWarmup`). Loading an empty
-        // string touches no network; it only spins up WebKit's processes so the
-        // on-disk cookies become readable.
-        let warmupConfig = WKWebViewConfiguration()
-        warmupConfig.websiteDataStore = dataStore
-        let warmup = WKWebView(frame: .zero, configuration: warmupConfig)
-        warmup.loadHTMLString("", baseURL: nil)
-        self.cookieWarmup = warmup
-
-        Task { await reconcileLoginState() }
+        // Only spin up WebKit if a saved browser session actually exists.
+        if info != nil {
+            let warmupConfig = WKWebViewConfiguration()
+            warmupConfig.websiteDataStore = dataStore
+            let warmup = WKWebView(frame: .zero, configuration: warmupConfig)
+            warmup.loadHTMLString("", baseURL: nil)
+            self.cookieWarmup = warmup
+            Task { await reconcileLoginState() }
+        }
     }
 
     // MARK: - AccountSessionProviding
@@ -78,6 +80,7 @@ final class AccountAuth: ObservableObject, AccountSessionProviding, AccountEndpo
 
     /// Cookies scoped to `host` only (RFC-6265-ish domain suffix match).
     func cookieHeader(for host: String) async -> String? {
+        guard _dataStore != nil else { return nil }
         let target = host.lowercased()
         let relevant = await allCookies().filter { Self.cookie($0, matchesHost: target) }
         guard !relevant.isEmpty else { return nil }
@@ -115,9 +118,7 @@ final class AccountAuth: ObservableObject, AccountSessionProviding, AccountEndpo
     }
 
     private func reconcileLoginState() async {
-        // The store loads from disk asynchronously after launch — an instant
-        // empty read is NOT evidence of being logged out. Poll briefly before
-        // concluding anything; recovery is cheap, a false logout is not.
+        defer { cookieWarmup = nil }
         for attempt in 1...6 {
             if await cookieHeader(for: "claude.ai") != nil {
                 Self.log.notice("reconcile: claude.ai cookies present (attempt \(attempt)) → keeping session")
@@ -203,7 +204,11 @@ final class AccountAuth: ObservableObject, AccountSessionProviding, AccountEndpo
 
     func logout() async {
         Self.log.notice("logout: user-initiated wipe")
-        await removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
+        if _dataStore != nil {
+            await removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes())
+        }
+        cookieWarmup = nil
+        _dataStore = nil
         endpointStore.clear()
         UserDefaults.standard.removeObject(forKey: "accountLoginEmail") // "Log out wipes it"
         try? FileManager.default.removeItem(at: captureFileURL)

@@ -23,7 +23,57 @@ enum DemoData {
             claudeCode: claudeCode(now: now),
             status: ServiceStatus(indicator: .none, description: "All Systems Operational", fetchedAt: now),
             account: account(now: now),
+            chatGPT: chatGPT(now: now),
+            antigravity: antigravity(now: now),
             lastUpdated: now)
+    }
+
+    private static func chatGPT(now: Date) -> ProviderUsage? {
+        #if APPSTORE
+        return nil
+        #else
+        return ProviderUsage(
+            provider: .chatgpt,
+            planLabel: "Plus",
+            metrics: [
+                ProviderLimitMetric(
+                    id: "chatgpt-primary",
+                    label: "5-Hour Limit",
+                    metric: UsageMetric(percent: 58, resetsAt: now.addingTimeInterval(3 * 3600 + 12 * 60))
+                ),
+                ProviderLimitMetric(
+                    id: "chatgpt-secondary",
+                    label: "Weekly Limit",
+                    metric: UsageMetric(percent: 44, resetsAt: now.addingTimeInterval(4 * 86_400 + 2 * 3600))
+                )
+            ],
+            fetchedAt: now
+        )
+        #endif
+    }
+
+    private static func antigravity(now: Date) -> ProviderUsage? {
+        #if APPSTORE
+        return nil
+        #else
+        return ProviderUsage(
+            provider: .antigravity,
+            planLabel: nil,
+            metrics: [
+                ProviderLimitMetric(
+                    id: "agy-gemini-5h",
+                    label: "Gemini 5-Hour",
+                    metric: UsageMetric(percent: 16, resetsAt: now.addingTimeInterval(4 * 3600 + 5 * 60))
+                ),
+                ProviderLimitMetric(
+                    id: "agy-gemini-weekly",
+                    label: "Gemini Weekly",
+                    metric: UsageMetric(percent: 42, resetsAt: now.addingTimeInterval(5 * 86_400 + 6 * 3600))
+                )
+            ],
+            fetchedAt: now
+        )
+        #endif
     }
 
     /// Synthetic account — omitted in the local-only App Store build so demo

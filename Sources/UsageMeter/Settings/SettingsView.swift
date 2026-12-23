@@ -18,7 +18,7 @@ struct SettingsView: View {
                 .tabItem { Label("Notifications", systemImage: "bell.badge") }
             #if !APPSTORE
             AccountSettingsTab()
-                .tabItem { Label("Account", systemImage: "person.crop.circle") }
+                .tabItem { Label("Accounts", systemImage: "person.crop.circle") }
             #endif
             AboutSettingsTab()
                 .tabItem { Label("About", systemImage: "info.circle") }
@@ -47,12 +47,16 @@ private struct GeneralSettingsTab: View {
             }
 
             Section("Menu bar") {
-                // Account-dependent controls/copy are compiled out of the
-                // local-only App Store build — there is no login there.
+                Picker("Next to icon", selection: $model.settings.menuBarReadout) {
+                    ForEach(MenuBarReadout.availableCases, id: \.self) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
                 #if !APPSTORE
-                Toggle("Show session % in the menu bar", isOn: $model.settings.showPercentInMenuBar)
+                Text("The ring shows all three providers at once (violet: Claude, green: ChatGPT, blue: AGY).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 #endif
-                Toggle("Show today's tokens in the menu bar", isOn: $model.settings.showTokensInMenuBar)
             }
 
             Section {
@@ -335,10 +339,15 @@ private struct AccountSettingsTab: View {
             Section("claude.ai account") {
                 HStack {
                     if model.accountAuth.isAuthenticated {
-                        Label("Signed in", systemImage: "checkmark.seal.fill")
+                        Label("Signed in (browser session)", systemImage: "checkmark.seal.fill")
                             .foregroundStyle(Theme.ok)
                         Spacer()
                         Button("Sign Out") { Task { await model.logOut() } }
+                    } else if model.hasLocalClaudeOAuth {
+                        Label("Connected via Claude Code", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Theme.ok)
+                        Spacer()
+                        Button("Refresh") { Task { await model.refresh() } }
                     } else {
                         Label("Not signed in — local data only", systemImage: "lock.open")
                             .foregroundStyle(.secondary)
@@ -351,7 +360,52 @@ private struct AccountSettingsTab: View {
                         .tint(Theme.accent)
                     }
                 }
-                Text("Signing in reads your usage numbers from claude.ai through an unofficial interface — a grey area in Anthropic's Terms of Service. UsageMeter never sees your password — only session cookies are stored, and signing out wipes them. The app stays fully usable without signing in.")
+                Text("Automatically uses your local Claude Code login when available, or lets you sign in directly with Google / email. Reads only usage percentages and reset times — never conversations.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("ChatGPT account") {
+                HStack {
+                    if model.chatGPTAuth.isAuthenticated {
+                        Label("Signed in (browser session)", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Theme.ok)
+                        Spacer()
+                        Button("Sign Out") { Task { await model.logOutChatGPT() } }
+                    } else if model.hasLocalCodexAuth {
+                        Label("Connected via Codex CLI", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Theme.ok)
+                        Spacer()
+                        Button("Refresh") { Task { await model.refresh() } }
+                    } else {
+                        Label("Not signed in", systemImage: "lock.open")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Sign In…") {
+                            openWindow(id: AppWindowID.chatgptLogin)
+                            NSApp.activate(ignoringOtherApps: true)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.accent)
+                    }
+                }
+                Text("Automatically uses your local Codex CLI session when available, or lets you sign in directly to chatgpt.com. Never reads conversations.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("AGY (Antigravity)") {
+                HStack {
+                    if model.isAntigravityCLIInstalled {
+                        Label("AGY CLI detected", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(Theme.ok)
+                    } else {
+                        Label("AGY CLI not found", systemImage: "terminal")
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Refresh") { Task { await model.refresh() } }
+                }
+                Text("Reads your Antigravity 5-hour and weekly quotas directly via `agy usage --json` — no separate sign-in needed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -412,7 +466,7 @@ private struct AboutSettingsTab: View {
                       systemImage: "lock.shield")
                     .font(.caption)
                 #if !APPSTORE
-                Label("claude.ai account: UsageMeter reads only your usage percentages and reset times — never conversation content. Only your sign-in session is stored locally, and signing out wipes it.",
+                Label("Connected accounts (Claude, ChatGPT, AGY): UsageMeter reads only your usage percentages and reset times — never conversation content. Signing out wipes stored cookies.",
                       systemImage: "lock.shield")
                     .font(.caption)
                 #endif
@@ -421,7 +475,7 @@ private struct AboutSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
             Section {
-                Text("UsageMeter is an independent tool, not affiliated with, endorsed by, or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic PBC.")
+                Text("UsageMeter is an independent tool, not affiliated with Anthropic, OpenAI, or Google.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

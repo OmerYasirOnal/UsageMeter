@@ -32,8 +32,13 @@ final class UsageNotifier {
     /// authorized), so thresholds aren't silently "used up" before we can notify.
     /// Permission is requested just-in-time — the first moment an alert is
     /// actually due, never at launch — so the system dialog appears in context.
-    func evaluate(_ account: AccountUsage?, todayTokens: Int, dailyBudgetTokens: Int,
-                  enabled: Bool, now: Date = Date()) async {
+    func evaluate(_ account: AccountUsage?,
+                  chatGPT: ProviderUsage? = nil,
+                  antigravity: ProviderUsage? = nil,
+                  todayTokens: Int,
+                  dailyBudgetTokens: Int,
+                  enabled: Bool,
+                  now: Date = Date()) async {
         guard enabled, isAvailable else { return }
         // Re-read the REAL status every pass (never a cached one-shot bool): a
         // grant or revoke made in System Settings takes effect without relaunch.
@@ -52,6 +57,16 @@ final class UsageNotifier {
                 guard let metric else { continue }
                 let result = NotificationPolicy.evaluate(
                     metricName: name, percent: metric.percent, resetsAt: metric.resetsAt,
+                    now: now, prior: states[name])
+                nextStates[name] = result.state
+                toFire.append(contentsOf: result.alerts)
+            }
+        }
+        for provider in [chatGPT, antigravity].compactMap({ $0 }) {
+            for item in provider.metrics {
+                let name = "\(provider.provider.displayName) \(item.label)"
+                let result = NotificationPolicy.evaluate(
+                    metricName: name, percent: item.metric.percent, resetsAt: item.metric.resetsAt,
                     now: now, prior: states[name])
                 nextStates[name] = result.state
                 toFire.append(contentsOf: result.alerts)
