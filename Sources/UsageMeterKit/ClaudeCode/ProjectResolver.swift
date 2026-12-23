@@ -16,8 +16,12 @@ public final class ProjectResolver: @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [String: ProjectRef] = [:]
     private var listings: [String: [String]] = [:]
+    private var listedAt = Date.distantPast
 
-    public init(home: URL, fileManager: FileManager = .default) {
+    private let clock: () -> Date
+
+    public init(home: URL, fileManager: FileManager = .default, clock: @escaping () -> Date = { Date() }) {
+        self.clock = clock
         self.home = home.standardizedFileURL
         self.fileManager = fileManager
     }
@@ -32,6 +36,9 @@ public final class ProjectResolver: @unchecked Sendable {
 
     private func cached(_ key: String, _ make: () -> ProjectRef) -> ProjectRef {
         if let known = cache[key] { return known }
+        // An unknown folder may be newer than what was listed before.
+        let now = clock()
+        if now.timeIntervalSince(listedAt) > 30 { listings = [:]; listedAt = now }
         let project = make()
         cache[key] = project
         return project
@@ -45,13 +52,13 @@ public final class ProjectResolver: @unchecked Sendable {
         if path.isEmpty { return ProjectRef(id: "unknown", name: "Unknown folder") }
         if Self.isTemporary(path: path) { return .temporary }
         let root = home.path
-        if path == root || path == root + "/" { return .home }
-        guard path.hasPrefix(root + "/") else {
+        guard path == root || path.hasPrefix(root + "/") else {
             return ProjectRef(id: path, name: (path as NSString).lastPathComponent)
         }
-        let relative = path.dropFirst(root.count + 1).split(separator: "/").map(String.init)
+        let relative = path.dropFirst(root.count).split(separator: "/").map(String.init)
+        guard let top = relative.first else { return .home }
         // The outermost repository on the way down, else the folder itself.
-        if !Self.protected.contains(relative[0]) {
+        if !Self.protected.contains(top) {
             for depth in 1...relative.count {
                 let candidate = root + "/" + relative.prefix(depth).joined(separator: "/")
                 if fileManager.fileExists(atPath: candidate + "/.git") { return Self.ref(candidate) }

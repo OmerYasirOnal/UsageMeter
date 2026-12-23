@@ -3,6 +3,14 @@ import Combine
 import AppKit
 import Network
 import UsageMeterKit
+#if !APPSTORE
+import UsageMeterDirect
+#endif
+
+@MainActor @Observable
+final class LiveFeed {
+    var events: [LiveEvent] = []
+}
 
 /// The single source of truth for the UI. Lives on the main actor, owns the
 /// `DataEngine` actor, and republishes immutable snapshots.
@@ -11,7 +19,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var snapshot: EngineSnapshot = .empty
     @Published private(set) var isRefreshing = false
     /// The last five hours, response by response. Updated while a view shows it.
-    @Published private(set) var live: [LiveEvent] = []
+    /// Kept apart from the published values: only views that read it redraw when it changes.
+    var live: [LiveEvent] { liveFeed.events }
+    private let liveFeed = LiveFeed()
     @Published private(set) var hasLoadedOnce = false
     /// True once the first REAL refresh (full log scan) has landed — the empty
     /// states key off this, not `hasLoadedOnce`, which flips right after the
@@ -25,7 +35,9 @@ final class AppModel: ObservableObject {
     /// instead of just snapping the toggle back.
     @Published private(set) var launchAtLoginIssue: String?
     /// A newer GitHub release than the running build (direct-download only).
+    #if !APPSTORE
     @Published private(set) var availableUpdate: UpdateChecker.Release?
+    #endif
     @Published var settings: AppSettings {
         didSet { applySettings(previous: oldValue) }
     }
@@ -51,14 +63,17 @@ final class AppModel: ObservableObject {
     /// Coalescing flag: a refresh requested while one is in flight runs exactly once
     /// more when it finishes (never silently dropped, never a queue).
     private var pendingRefresh = false
+    private var signInCheckedAt: Date?
     /// Network reachability: refresh on the offline→online edge (floor-guarded).
     private let pathMonitor = NWPathMonitor()
     private var lastPathSatisfied = true
     /// First observation seen this reset-cycle per metric, for the burn projection
     /// ("when will you run out"). In-memory: re-gathers ~15 min after a relaunch.
     private var cycleObs: [String: (cycleKey: String, pct: Double, date: Date)] = [:]
+    #if !APPSTORE
     /// Last silent update check (in-memory: at most once per 24h per run).
     private var lastUpdateCheckAt: Date?
+    #endif
 
     init() {
         ClaudeFolderAccess.restore()   // sandbox: reopen a previously-granted ~/.claude
@@ -139,7 +154,7 @@ final class AppModel: ObservableObject {
                 guard let self else { return }
                 let cameOnline = satisfied && !self.lastPathSatisfied
                 self.lastPathSatisfied = satisfied
-                if cameOnline { await self.refresh() }
+                if cameOnline { await self.refreshNow() }
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "com.usagemeter.network-monitor"))
@@ -185,32 +200,55 @@ final class AppModel: ObservableObject {
             await detectTools()
             // Always the current settings: no separate update can race a scan.
             await engine.updateConfiguration(engineConfiguration)
-            let result = await engine.refreshAll { [weak self] partial in
+            let startedAt = Date()
+            let result = await engine.refreshAll(now: startedAt) { [weak self] partial in
                 await self?.show(partial)
             }
             // Sample data may have been switched on while this was running.
             if DemoData.isEnabled { pendingRefresh = false; snapshot = DemoData.snapshot(); break }
             show(result)
             #if !APPSTORE
-            // Only worth asking when nothing arrived.
-            claudeSignedOut = result.account == nil && tools.claudeCLI && isVisible(.claude)
-                ? await !ClaudeCLILimits.isSignedIn() : false
+            // Only worth asking when nothing arrived, and not every time.
+            if result.account != nil || !tools.claudeCLI || !isVisible(.claude) {
+                claudeSignedOut = false
+                signInCheckedAt = nil
+            } else if signInCheckedAt.map({ startedAt.timeIntervalSince($0) > 15 * 60 }) ?? true {
+                claudeSignedOut = await !ClaudeCLILimits.isSignedIn()
+                signInCheckedAt = startedAt
+            }
             #endif
             hasCompletedFirstRefresh = true
             await notifier.evaluate(visibleProviders.compactMap(snapshot.limits(for:)),
                                     todayTokens: snapshot.claudeCode.today.totalTokens,
                                     dailyBudgetTokens: settings.dailyBudgetTokens,
-                                    enabled: settings.notificationsEnabled)
+                                    enabled: settings.notificationsEnabled,
+                                    now: startedAt)   // the day the totals belong to
         } while pendingRefresh
         isRefreshing = false
+        #if !APPSTORE
         await maybeCheckForUpdates()
+        #endif
+    }
+
+    /// The refresh button: also asks sources that have been failing.
+    func refreshNow() async {
+        await engine.retryFailedSources()
+        signInCheckedAt = nil
+        await refresh()
     }
 
     /// Keeps `live` current for as long as the calling view is on screen.
     func followLive() async {
+        let changes = NotificationCenter.default
+            .notifications(named: NSWindow.didChangeOcclusionStateNotification).map { _ in () }
+        var iterator = changes.makeAsyncIterator()
         while !Task.isCancelled {
+            // A closed, covered or minimized window needs no updates: sleep until one shows.
+            guard NSApp.windows.contains(where: {
+                $0.isVisible && $0.occlusionState.contains(.visible) && !$0.className.contains("NSStatusBarWindow")
+            }) else { _ = await iterator.next(); continue }
             let events = DemoData.isEnabled ? DemoData.live() : await engine.refreshLive()
-            if events != live { live = events }
+            if events != liveFeed.events { liveFeed.events = events }
             try? await Task.sleep(for: .seconds(5))
         }
     }
@@ -224,6 +262,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - Update check (direct-download build only)
 
+    #if !APPSTORE
     /// The running app's marketing version; nil for `swift run` (no bundle).
     nonisolated static var currentVersion: String? {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -232,10 +271,8 @@ final class AppModel: ObservableObject {
     /// Silent daily check piggybacking on the refresh cadence. App Store builds
     /// update through the store; unbundled dev runs have no version to compare.
     private func maybeCheckForUpdates() async {
-        #if !APPSTORE
         if let last = lastUpdateCheckAt, Date().timeIntervalSince(last) < UpdateChecker.minInterval { return }
         _ = await checkForUpdates()
-        #endif
     }
 
     /// Also the About tab's "Check for Updates", which bypasses the daily throttle.
@@ -249,6 +286,7 @@ final class AppModel: ObservableObject {
         }
         return outcome
     }
+    #endif
 
     // MARK: - Burn projection ("when will you run out")
 
@@ -264,7 +302,7 @@ final class AppModel: ObservableObject {
                 cycleObs[name] = (key, max(0, metric.percent - (metric.resetsAt.map { $0.timeIntervalSince(now) > 86_400 } ?? false ? 0.4 : 14)), now.addingTimeInterval(-90 * 60))
                 continue
             }
-            if cycleObs[name]?.cycleKey != key {
+            if !(cycleObs[name].map { NotificationPolicy.isSameCycle($0.cycleKey, key) } ?? false) {
                 cycleObs[name] = (key, metric.percent, now)   // new cycle → new baseline
             }
         }
@@ -286,8 +324,7 @@ final class AppModel: ObservableObject {
         switch ClaudeFolderAccess.requestAccess() {
         case .granted:
             lastGrantDeclinedAt = nil
-            await engine.clearLimits(for: .claude)
-            await refresh()
+            await limitsSourceChanged(.claude)
         case .cancelled:
             lastGrantDeclinedAt = Date()
         case .failed(let reason):
@@ -299,19 +336,11 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Settings › Data "Change…" — drop the current grant, then re-prompt. Even
-    /// a cancelled re-pick leaves a recoverable state: the grant CTA returns.
-    func changeClaudeFolderAccess() async {
-        ClaudeFolderAccess.revoke()
-        await grantClaudeFolderAccess()
-    }
-
     /// Prompt for sandbox access to `~/.codex`, then clear cache and refresh.
     func grantCodexFolderAccess() async {
         switch CodexFolderAccess.requestAccess() {
         case .granted:
-            await engine.clearLimits(for: .chatgpt)
-            await refresh()
+            await limitsSourceChanged(.chatgpt)
         case .cancelled:
             break
         case .failed(let reason):
@@ -323,11 +352,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func changeCodexFolderAccess() async {
-        CodexFolderAccess.revoke()
-        await engine.clearLimits(for: .chatgpt)
-        await grantCodexFolderAccess()
+    #if APPSTORE
+    /// Give a folder back: close access to it and forget what was read from it.
+    func revokeAccess(to provider: AIProvider) async {
+        if provider == .claude { ClaudeFolderAccess.revoke() } else { CodexFolderAccess.revoke() }
+        await engine.resetCache()
+        await refresh()
     }
+    #endif
 
     /// Granted folder (if any) + configured or default folders, de-duplicated.
     private var engineConfiguration: EngineConfiguration {
@@ -351,6 +383,7 @@ final class AppModel: ObservableObject {
     /// Ask a provider's source again at once (after connecting or signing in).
     func limitsSourceChanged(_ provider: AIProvider) async {
         await engine.clearLimits(for: provider)
+        signInCheckedAt = nil
         await detectTools()
         await refresh()
     }

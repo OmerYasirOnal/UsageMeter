@@ -7,7 +7,7 @@ struct LimitsSection: View {
 
     var body: some View {
         ProviderNoticeView()
-        if model.visibleProviders.contains(where: { model.snapshot.limits(for: $0)?.bindingMetric != nil }) {
+        if model.limitProviders.contains(where: { model.snapshot.limits(for: $0)?.bindingMetric != nil }) {
             multiProviderHeroCard
         }
         ForEach(model.visibleProviders) { providerSection($0) }
@@ -16,7 +16,7 @@ struct LimitsSection: View {
     private var multiProviderHeroCard: some View {
         HStack(spacing: 22) {
             MultiProviderRingView(
-                entries: model.visibleProviders.map { .init(provider: $0, percent: model.snapshot.limits(for: $0)?.bindingMetric?.metric.percent) },
+                entries: model.limitProviders.map { .init(provider: $0, percent: model.snapshot.limits(for: $0)?.bindingMetric?.metric.percent) },
                 size: 112
             )
 
@@ -32,7 +32,7 @@ struct LimitsSection: View {
                     Spacer()
                 }
                 HStack(alignment: .top, spacing: 16) {
-                    ForEach(model.visibleProviders) { heroProviderStat($0, model.snapshot.limits(for: $0)?.bindingMetric) }
+                    ForEach(model.limitProviders) { heroProviderStat($0, model.snapshot.limits(for: $0)?.bindingMetric) }
                 }
             }
         }
@@ -84,11 +84,31 @@ struct LimitsSection: View {
                     }
                 }
             } else {
-                ProviderSetupView(provider: provider)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .card()
+                VStack(alignment: .leading, spacing: 12) {
+                    if state == .noLimitsInThisVersion, let block = model.snapshot.claudeCode.activeBlock { blockRow(block) }
+                    ProviderSetupView(provider: provider)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
             }
         }
+    }
+
+    private func blockRow(_ block: UsageBlock) -> some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Current 5-hour window").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(Formatting.tokens(block.totalTokens)) tokens").font(.callout.weight(.semibold)).monospacedDigit()
+                }
+                UsageBar(percent: GaugeGeometry.blockFraction(start: block.start, end: block.end, now: context.date) * 100,
+                         color: Theme.data, height: 6, showsThresholdTicks: false)
+                Text("Resets in \(Formatting.countdown(to: block.end, now: context.date) ?? "0m"), at \(Formatting.clockTime(block.end))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func accountCard(_ title: String, key: String, provider: AIProvider, _ metric: UsageMetric) -> some View {
@@ -108,13 +128,13 @@ struct LimitsSection: View {
             Spacer(minLength: 4)
             AnimatedArcGauge(percent: metric.percent, color: color, size: 60, lineWidth: 6.5)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
         .card()
     }
 
     @ViewBuilder
     private func dashProjection(_ proj: UsageProjection) -> some View {
-        let rate = proj.ratePerHour.map { "≈ \(String(format: "%.0f", $0))%/hr" }
+        let rate = proj.ratePerHour.map { $0 < 1 ? "under 1%/hr" : "≈ \(String(format: "%.0f", $0))%/hr" }
         switch proj.status {
         case .exhausts(let ttl, _):
             projStack("exclamationmark.triangle.fill", Theme.warning,

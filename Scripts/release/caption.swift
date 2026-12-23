@@ -37,7 +37,7 @@ let cropped = full.cropping(to: CGRect(x: cx, y: cyTop, width: cw, height: ch))!
 
 let CW = 2880, CH = 1800
 let ctx = CGContext(data: nil, width: CW, height: CH, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                    space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 // Kiln (violet/plum): soft lavender gradient background
 let g = CGGradient(colorsSpace: cs, colors: [
     rgb(0.985, 0.975, 0.995), rgb(0.929, 0.894, 0.984)] as CFArray, locations: [0, 1])!

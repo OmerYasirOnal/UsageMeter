@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UsageMeterKit
 
 /// Manages the app's activation policy so real windows (login / dashboard /
 /// settings) behave like a normal app — focusable, keyboard works, they don't
@@ -34,7 +35,12 @@ final class WindowPresentation: NSObject {
     @objc private func windowWillClose(_ note: Notification) {
         let closing = note.object as? NSWindow
         // The window is still listed during willClose; recompute excluding it.
-        Task { @MainActor in self.recompute(excluding: closing) }
+        Task { @MainActor in
+            self.recompute(excluding: closing)
+            // Give the window's drawing memory back once it is really gone.
+            try? await Task.sleep(for: .seconds(2))
+            DataEngine.returnUnusedMemory()
+        }
     }
 
     private func recompute(excluding: NSWindow?) {

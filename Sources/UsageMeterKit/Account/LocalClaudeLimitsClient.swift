@@ -11,7 +11,9 @@ import Foundation
 public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Sendable {
     /// `.statusline-limits.json` is the same payload written by custom status
     /// lines that predate the bridge.
-    public static let fileNames = [StatusLineBridge.limitsFileName, ".statusline-limits.json"]
+    /// Written by the status line that the direct download can set up.
+    public static let statusLineFileName = "usagemeter-limits.json"
+    public static let fileNames = [statusLineFileName, ".statusline-limits.json"]
     static let holdDuration: TimeInterval = 15 * 60
 
     private let claudeDirectory: @Sendable () -> URL?
@@ -26,10 +28,6 @@ public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Senda
         self.claudeDirectory = claudeDirectory
         self.live = live
         self.clock = clock
-    }
-
-    public var isAuthenticated: Bool {
-        get async { newestFile() != nil }
     }
 
     public func currentUsage() async throws -> AccountUsage? {
@@ -94,13 +92,14 @@ public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Senda
 /// Tolerant scalar parsing shared by the limit decoders.
 enum LimitValue {
     static func number(_ value: Any?) -> Double? {
-        (value as? NSNumber)?.doubleValue
+        (value as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// Epoch seconds, epoch milliseconds, or ISO-8601.
     static func date(_ value: Any?) -> Date? {
         if let timestamp = number(value), timestamp > 1_000_000_000 {
-            return Date(timeIntervalSince1970: timestamp > 10_000_000_000 ? timestamp / 1000 : timestamp)
+            let seconds = timestamp > 10_000_000_000 ? timestamp / 1000 : timestamp
+            return seconds < 10_000_000_000 ? Date(timeIntervalSince1970: seconds) : nil
         }
         return TimestampParser().date(from: value as? String)
     }

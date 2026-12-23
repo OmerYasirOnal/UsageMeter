@@ -32,12 +32,14 @@ Rules that came out of the 1.4 review:
 - A limit whose window has reset is dropped, not shown; older readings show "as of".
 
 `APPSTORE` is defined for the Xcode app target only, **not for `UsageMeterKit`**. It
-leaves out command-line tools, the status line setup and the config audit.
+leaves out command-line tools, the status line setup and the config audit. Code the store
+binary must not contain goes in `UsageMeterDirect`, which only the direct build links;
+`Scripts/release/build_appstore.sh` checks the archive for it.
 
 ## Privacy hard rule (state it in UI + README)
 
 **Never keep or show conversation text.** The Claude parser decodes only `type`,
-`isSidechain`, `requestId`/`uuid`, `timestamp`, `message.model`, `message.usage.*`; the
+`isSidechain`, `requestId`/`uuid`, `timestamp`, `message.id`, `message.model`, `message.usage.*`; the
 Codex reader only token counts, model, working folder, and rate limits. `UsageRecord` has no field that
 could hold content. Caches (`~/Library/Application Support/UsageMeter/`) contain
 project paths, including the user name, and never leave the machine.
@@ -47,18 +49,19 @@ project paths, including the user name, and never leave the machine.
 Answer "on which day, for which project, with which model, how much?" and warn before
 a limit. `snapshot.ledger` (`UsageLedger`) is the one source for such views;
 `ProjectResolver` folds worktrees and subfolders into their repository. The UI shows tokens only,
-never dollar amounts. `LiveUsageTracker` answers the same for the last 5 hours, in memory.
+never dollar amounts, and there is no price table. `LiveUsageTracker` answers the same for the last 5 hours, in memory.
 Replies are not comparable between Claude Code and Codex, which logs smaller steps.
 
 ## Layout
 
 - `Sources/UsageMeterKit/`: headless, tested engine.
-  - `Account/` Claude limits; `ClaudeCode/` log pipeline, pricing, forecasts;
-    `Providers/` Codex and AGY; `Status/`; `Store/` Codable caches; `Models/`;
+  - `Account/` Claude limits; `ClaudeCode/` log pipeline, forecasts;
+    `Providers/` Codex and AGY; `Status/`; `Store/` caches; `Models/`;
     `Engine/` `DataEngine`, dashboard metrics, notifications, update check, advisor.
   - `Models/ProviderLimits.swift` gives every provider one shape: `snapshot.limits(for:)`.
+- `Sources/UsageMeterDirect/`: status line setup and update check, direct download only.
 - `Sources/UsageMeter/`: SwiftUI shell. `AppModel` bridges to the engine;
-  `Dashboard/DashboardState.swift` holds the sections, filters and shared pieces;
+  `Dashboard/DashboardState.swift` holds the sections, filters and shared pieces, `ChartKit.swift` the chart parts;
   `AppModel+Providers.swift` decides visibility and state per provider; `ProviderViews.swift`
   has the shared setup view; `Providers/` holds everything `#if !APPSTORE`.
 - `Tests/UsageMeterKitTests/`: fixtures and mocks, no network or real user data.
@@ -75,8 +78,9 @@ Replies are not comparable between Claude Code and Codex, which logs smaller ste
 
 ## Key implementation notes
 
-- **Dedup is global** (across files), done in `DailyAggregator`, keyed by
-  `requestId ?? uuid`. The parser may emit intra-file dupes; the aggregator removes them.
+- **Dedup is global** (across files), keyed by `requestId ?? message.id ?? uuid`. Claude Code
+  writes a line per content block and early lines hold a partial output count, so the line
+  with the largest output counts (`uniqued()`). Keeping the first lost 8% of output.
 - **Subagent work counts** toward tokens and responses but not sessions. Skipping it
   lost about 12% of tokens and 21% of output on a real machine.
 - **Incremental scan**: `UsageStore` caches parsed records per file keyed by
@@ -84,23 +88,23 @@ Replies are not comparable between Claude Code and Codex, which logs smaller ste
   re-read, and files that only GREW are parsed from the stored byte offset
   (append-only fast path — the active session file no longer costs a full
   re-parse every tick). Records are stored globally deduped (deterministic
-  sorted-path ownership); any file removal triggers a full rebuild so records
-  owned by the removed file are recovered from surviving files. Cache v5.
-- **Cost model** (per 1M tokens): input×rate, cache-write×rate×1.25 (5-min TTL)
-  or ×2.0 (1-hour TTL, from the `usage.cache_creation` split),
-  cache-read×rate×0.10, output×outputRate. Unknown families (incl. `<synthetic>`)
-  → cost `n/a`. Rates verified 2026-07-02 (opus 5/25, sonnet 3/15, haiku 1/5,
-  fable/mythos 10/50).
-- **Pricing loading**: the app uses `Pricing.loadFromMainBundle()` (reads
-  `Contents/Resources/pricing.json`, falls back to built-in defaults — never
-  crashes). `Pricing.loadBundled()` (uses `Bundle.module`) is for tests/`swift run`.
+  sorted-path ownership); when a file goes away only files marked `hasCopies` are read
+  again, to recover responses it owned. Files are parsed four at a time. During active
+  work the cache is written every 10 minutes, and on the next idle tick. Raise
+  `CacheData.currentVersion` when the format or the counting changes.
+- **Memory**: records stay in RAM once, about 100 bytes each (`ResponseID` is a 16-byte
+  hash, model and project texts are shared), and the cache file is binary (`CacheCoding`).
+  Decoding the old JSON cache peaked at hundreds of MB. Avoid whole-history copies.
 - **Day grouping** uses the local calendar (what a user means by "today"); the
   5-hour block math uses UTC hour boundaries (matches Claude Code billing windows).
 
 - **Menu-bar label**: AppKit snapshots it, so no `TimelineView` or `Canvas` in it.
 - **Burn rate** is smoothed from the start of the cycle, with at least 30 minutes of
   observation and 25% used; alerts are de-duplicated per reset time.
-- **First scan** of a large history takes a while (about 21 s for 9 GB), so limits and
+- **First scan** of a large history takes a while (about 8 s for 9 GB), so limits and
   status are shown first through `refreshAll(onPartial:)`.
+- **Failing limit sources** are asked again after 1, 5, 15, then 30 minutes, at once on a
+  manual refresh or when the network returns.
+- **Log values are untrusted input**: counts, names and dates go through `Untrusted`.
 
 Open work is in [`docs/ROADMAP.md`](docs/ROADMAP.md).

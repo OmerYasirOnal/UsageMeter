@@ -8,7 +8,7 @@ public struct UsageMetric: Codable, Sendable, Equatable {
     public var resetsAt: Date?
 
     public init(percent: Double, resetsAt: Date? = nil) {
-        self.percent = percent
+        self.percent = percent.isFinite ? min(max(percent, 0), 1_000) : 0
         self.resetsAt = resetsAt
     }
 
@@ -16,8 +16,8 @@ public struct UsageMetric: Codable, Sendable, Equatable {
         resetsAt.map { $0 <= now } ?? false
     }
 
-    /// Clamped-to-0 integer percent for compact display.
-    public var displayPercent: Int { Int(max(0, percent).rounded()) }
+    /// Whole percent for compact display.
+    public var displayPercent: Int { Int(min(max(percent, 0), 1_000).rounded()) }
 }
 
 /// The headline account numbers (Source A). The *primary* numbers,

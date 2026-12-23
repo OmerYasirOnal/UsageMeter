@@ -1,10 +1,15 @@
 import AppKit
 import UsageMeterKit
+#if !APPSTORE
+import UsageMeterDirect
+#endif
 
 /// What exists on this Mac for each provider. Refreshed with every data refresh;
 /// checks file presence only, never contents of credential files.
 struct ToolStatus: Equatable {
+    #if !APPSTORE
     var bridge: StatusLineBridge.State = .claudeCodeMissing
+    #endif
     /// Some status line (ours or the user's own) already saves Claude's limits.
     var claudeLimitsFile = false
     var claudeCLI = false
@@ -26,6 +31,8 @@ enum ProviderState: Equatable {
     /// Set up, but there is no reading for the current window yet.
     case waiting
     case settingsUnreadable
+    /// The store build has no way to ask for Claude's limits; it shows tokens only.
+    case noLimitsInThisVersion
 }
 
 extension AppModel {
@@ -43,6 +50,28 @@ extension AppModel {
         Self.supportedProviders.filter(isVisible)
     }
 
+    /// Visible providers whose limits this build can show.
+    var limitProviders: [AIProvider] {
+        visibleProviders.filter { state(of: $0) != .noLimitsInThisVersion }
+    }
+
+    #if APPSTORE
+    /// Folders the user could still open to UsageMeter.
+    var ungrantedProviders: [AIProvider] {
+        Self.supportedProviders.filter {
+            !Self.isGranted($0) && settings.providerVisibility[$0] != false && !DemoData.isEnabled
+        }
+    }
+
+    static func isGranted(_ provider: AIProvider) -> Bool {
+        provider == .claude ? ClaudeFolderAccess.isGranted : CodexFolderAccess.isGranted
+    }
+
+    func grantAccess(to provider: AIProvider) async {
+        if provider == .claude { await grantClaudeFolderAccess() } else { await grantCodexFolderAccess() }
+    }
+    #endif
+
     func isVisible(_ provider: AIProvider) -> Bool {
         if DemoData.isEnabled { return snapshot.limits(for: provider) != nil || provider == .claude }
         return settings.providerVisibility[provider] ?? isDetected(provider)
@@ -51,7 +80,13 @@ extension AppModel {
     private func isDetected(_ provider: AIProvider) -> Bool {
         switch provider {
         case .claude: return true
-        case .chatgpt: return tools.codexFolder
+        case .chatgpt:
+            #if APPSTORE
+            // A saved grant that no longer opens must ask again, not disappear.
+            return tools.codexFolder || CodexFolderAccess.hasSavedGrant
+            #else
+            return tools.codexFolder
+            #endif
         case .antigravity: return tools.antigravityCLI
         }
     }
@@ -59,8 +94,8 @@ extension AppModel {
     func state(of provider: AIProvider) -> ProviderState {
         if let usage = snapshot.limits(for: provider) { return .live(usage) }
         #if APPSTORE
-        let granted = provider == .claude ? ClaudeFolderAccess.isGranted : CodexFolderAccess.isGranted
-        return granted ? .waiting : .needsFolderAccess
+        if !DemoData.isEnabled, !Self.isGranted(provider) { return .needsFolderAccess }
+        return provider == .claude ? .noLimitsInThisVersion : .waiting
         #else
         switch provider {
         case .claude:
@@ -119,10 +154,10 @@ extension AppModel {
             url.map { fileManager.fileExists(atPath: name.isEmpty ? $0.path : $0.appendingPathComponent(name).path) } ?? false
         }
         var status = ToolStatus()
-        if let claude { status.bridge = StatusLineBridge(claudeDirectory: claude).state }
         status.claudeLimitsFile = LocalClaudeLimitsClient.fileNames.contains { exists(claude, $0) }
         status.codexFolder = exists(codex)
         #if !APPSTORE
+        if let claude { status.bridge = StatusLineBridge(claudeDirectory: claude).state }
         status.claudeCLI = CommandLineTool.locate("claude") != nil
         status.codexSignedIn = exists(codex, "auth.json")
         status.codexCLI = CommandLineTool.locate("codex") != nil

@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UsageMeter Privacy Policy</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font: 16px/1.65 -apple-system, system-ui, sans-serif; max-width: 720px;
-         margin: 0 auto; padding: 48px 22px 80px; color: #1c1c1e; }
-  @media (prefers-color-scheme: dark) { body { color: #e6e6ea; background: #16161a; } }
-  h1 { font-size: 1.9rem; letter-spacing: -0.02em; }
-  h2 { font-size: 1.15rem; margin-top: 2em; }
-  .accent { color: #d97757; }
-  .lead { font-size: 1.05rem; padding: 14px 16px; border-radius: 12px;
-          background: rgba(217,119,87,0.12); }
-  code { font-size: 0.9em; background: rgba(127,127,127,0.18); padding: 1px 5px; border-radius: 5px; }
-  a { color: #d97757; }
-  footer { margin-top: 3em; font-size: 0.85rem; opacity: 0.7; }
-</style>
+<meta name="description" content="What UsageMeter reads on your Mac, what it stores, and the network connections it makes. No server, no analytics, no tracking.">
+<link rel="canonical" href="https://omeryasironal.github.io/UsageMeter/privacy.html">
+<link rel="icon" type="image/png" href="img/icon-128.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="UsageMeter">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="UsageMeter Privacy Policy">
+<meta property="og:description" content="What UsageMeter reads on your Mac, what it stores, and the network connections it makes. No server, no analytics, no tracking.">
+<meta property="og:url" content="https://omeryasironal.github.io/UsageMeter/privacy.html">
+<meta property="og:image" content="https://omeryasironal.github.io/UsageMeter/img/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="UsageMeter dashboard with sample data: tokens per day, split by project">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="./"><img src="img/icon-128.png" width="32" height="32" alt="">UsageMeter</a>
+  <a href="./#questions">Questions</a>
+  <a href="support.html">Support</a>
+  <a href="privacy.html">Privacy</a>
+  <a href="https://github.com/OmerYasirOnal/UsageMeter">Source</a>
+</header>
+<main class="page">
 <h1>UsageMeter Privacy Policy</h1>
 <p><em>Last updated: 2026-12-23 (version 1.4)</em></p>
 <p><strong>UsageMeter has no server, no analytics, no tracking, and no third-party SDKs. The
@@ -27,8 +37,8 @@ developer receives nothing about you. Your usage data stays on your Mac.</strong
 <h2>What UsageMeter reads on your Mac</h2>
 <ul>
 <li><strong>Claude Code logs</strong> (<code>~/.claude/projects</code>, and Xcode's Claude folder) and <strong>Codex
-  logs</strong> (<code>~/.codex/sessions</code>): token counts, model names, timestamps, request IDs,
-  and the project folder. These files also contain your conversations; UsageMeter
+  logs</strong> (<code>~/.codex/sessions</code>): token counts, model names, timestamps, request and
+  message IDs, and the project folder. These files also contain your conversations; UsageMeter
   <strong>never keeps or shows message content</strong>.</li>
 <li><strong>Limits</strong>: the percentages and reset times that Claude Code, Codex and AGY report
   when UsageMeter asks their own command-line tools (or that they saved in local files).
@@ -46,6 +56,12 @@ directly): it adds a command to the status line in
 the app's own container for the App Store build. They include project folder paths,
 which may contain your user name. Delete that folder to remove them. Older versions
 stored a claude.ai sign-in; version 1.4 erases it the first time it runs.</p>
+<h2>Taking back access</h2>
+<p>In the Mac App Store build, <strong>Settings › Data › Remove</strong> closes a folder and deletes what was
+read from it. Deleting the caches above removes everything UsageMeter has kept.</p>
+<h2>Version 1.3 and earlier</h2>
+<p>These versions could sign in to claude.ai in a window of their own and kept that session on your
+Mac to read your limits from Anthropic. Version 1.4 has no such sign-in.</p>
 <h2>Network access</h2>
 <ul>
 <li><code>status.claude.com</code>: the public status page.</li>
@@ -62,7 +78,11 @@ them to no one.</p>
 <h2>Contact</h2>
 <p>Changes are posted on this page. Questions:
 <a href="https://github.com/OmerYasirOnal/UsageMeter/issues">GitHub issues</a>.</p>
-<p><em>UsageMeter is an independent project, not affiliated with Anthropic, OpenAI, or
-Google.</em></p>
+</main>
+<footer>
+  <p>UsageMeter is an independent project, not affiliated with Anthropic, OpenAI, or Google. Their product names are used only to say what the app reads.</p>
+  <p><a href="privacy.html">Privacy Policy</a> · <a href="support.html">Support</a> · <a href="https://github.com/OmerYasirOnal/UsageMeter">Source code (MIT)</a></p>
+</footer>
+</div>
 </body>
 </html>

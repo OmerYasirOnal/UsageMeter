@@ -11,8 +11,8 @@ public struct ProjectRef: Codable, Sendable, Hashable, Identifiable {
         self.name = name
     }
 
-    public static let temporary = ProjectRef(id: "temporary", name: "Temporary folders")
-    public static let home = ProjectRef(id: "home", name: "Home folder")
+    public static let temporary = ProjectRef(id: "usagemeter:temporary", name: "Temporary folders")
+    public static let home = ProjectRef(id: "usagemeter:home", name: "Home folder")
 }
 
 /// One day of one model in one folder, as a provider's logs name that folder

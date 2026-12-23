@@ -53,13 +53,5 @@ public struct EngineSnapshot: Sendable, Equatable {
         self.ledger = ledger
     }
 
-    /// Additional providers (ChatGPT, AGY) that currently have at least one metric.
-    public var activeExtraProviders: [ProviderUsage] {
-        [chatGPT, antigravity].compactMap { provider in
-            guard let provider, provider.hasAnyMetric else { return nil }
-            return provider
-        }
-    }
-
     public static let empty = EngineSnapshot()
 }

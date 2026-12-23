@@ -68,11 +68,7 @@ JSON
 echo "▸ Building Resources/AppIcon.icns…"
 iconutil -c icns "${ICONSET}" -o Resources/AppIcon.icns
 
-# Keep a 1024 master around for the README / App Store listing.
-cp "${APPICONSET}/icon_512x512@2x.png" Resources/AppIcon-1024.png
-
 rm -rf "$(dirname "${ICONSET}")"
 echo "✓ Icon generated:"
 echo "    Resources/AppIcon.icns"
 echo "    ${APPICONSET}/ (10 PNGs + Contents.json)"
-echo "    Resources/AppIcon-1024.png (master)"

@@ -38,6 +38,9 @@ enum CodexFolderAccess {
 
     static var isGranted: Bool { activeURL != nil }
 
+    /// A grant was given before, whether or not it still opens.
+    static var hasSavedGrant: Bool { UserDefaults.standard.data(forKey: bookmarkKey) != nil }
+
     /// Granted folder formatted with `~` prefix for Settings display.
     static var grantedPathDisplay: String? {
         guard let url = activeURL else { return nil }

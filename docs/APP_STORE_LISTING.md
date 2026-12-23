@@ -8,28 +8,36 @@ build only.
 Subtitle, description and keywords change only with a new version. Promotional text can
 change any time. Limits: subtitle 30, promotional text 170, keywords 100 characters.
 
+> **No third-party brand in the app name, subtitle or keywords.** Apple rejected 1.3.0 on
+> 2026-08-06 under Guideline 4.1(c) because the subtitle said "Claude", although earlier
+> versions had passed with it. Product names belong only in the description and
+> promotional text, to say what the app reads, with the disclaimer at the end. The app
+> can't be found by those names; that is accepted.
+
 ---
 
 **App Name:** UsageMeter
-**Subtitle**: `Private Claude usage tracker`
+**Subtitle** (24/30): `Private AI usage tracker`
 **Primary category:** Developer Tools   ·   **Secondary:** Utilities
 **Price:** Free
 **Bundle ID:** `com.omeryasir.usagemeter`
 
 **Promotional text:**
-> Token history from Claude Code and Codex in your menu bar. Your messages are never kept, and nothing about you is sent. No account, no telemetry. Open source (MIT).
+> See which project and which model your Claude Code and Codex tokens go to, day by day. Your messages are never kept. No account, no telemetry. Open source (MIT).
 
 **Description:**
-> UsageMeter is a menu-bar app that shows how many tokens you use in Claude Code and Codex, from the log files those tools already keep on your Mac.
+> UsageMeter shows where your AI coding tokens go: on which day, for which project, with which model. It reads the log files that Claude Code and Codex already keep on your Mac.
 >
 > WHAT YOU GET
 >
-> • Today's tokens one click away, or right in the menu bar.
-> • Your current 5-hour Claude Code window with a countdown to its reset.
-> • ChatGPT limits as of your last Codex use.
-> • A dashboard with usage history, a day-end forecast, exact model versions, projects, a weekly rhythm and a 12-month heatmap.
-> • An optional daily token budget with a notification.
-> • CSV and PNG export.
+> • Daily Log: tokens per day, split by project or exact model. Click a day to see what it was spent on.
+> • Live: which projects and models are using tokens right now.
+> • Heatmap: every project by day.
+> • Compare: this period against the one before, and two projects or two models side by side.
+> • Insights: what changed, unusual days, long contexts and what to try next, computed on your Mac.
+> • Limits: your ChatGPT limits as of your last Codex use, and your current 5-hour Claude Code window with a countdown.
+> • Today's tokens in the menu bar, and an optional daily token budget with a notification.
+> • Export to CSV and PNG, and small statistics files a team can combine without a server.
 > • A badge from Claude's public status page.
 >
 > PRIVATE BY DESIGN
@@ -40,34 +48,36 @@ change any time. Limits: subtitle 30, promotional text 170, keywords 100 charact
 >
 > HOW IT WORKS
 >
-> UsageMeter lives in the menu bar and has no Dock icon. It asks for read access to your ~/.claude folder, and to ~/.codex if you use Codex, through the standard macOS dialog. "Show sample data" in Settings lets you look around first.
+> UsageMeter lives in the menu bar and stays out of the Dock unless a window is open. It asks for access to your ~/.claude folder, your ~/.codex folder, or both, through the standard macOS dialog. "Show sample data" in Settings lets you look around first.
 >
 > Free, with no in-app purchases. Requires macOS 15 or later.
 >
-> UsageMeter is an independent open-source project, not affiliated with Anthropic or OpenAI. Their product names are used only to say what the app tracks.
+> UsageMeter is an independent open-source project, not affiliated with Anthropic or OpenAI. Their product names are used only to say what the app reads.
 
-**Keywords** (99/100 chars):
-`token,cost,code,ai,api,monitor,menu,bar,limit,rate,quota,llm,counter,stats,dashboard,burn,spend,cli`
+**Keywords** (92/100 chars):
+`token,code,coding,llm,monitor,menu,bar,limit,quota,stats,dashboard,heatmap,project,model,cli`
 
-> Never put **`anthropic`** (or any other company's trademark) in the keywords:
-> using another company's trademark as a keyword is a standard App Review rejection
-> (and was dropped from the live listing for exactly this reason). "Claude" is
-> auto-indexed from the subtitle, so it doesn't spend keyword budget. `cost`/`spend`
-> stay as search terms people actually type; the app answers them with token data.
+> Never put another company's trademark here (`anthropic` was dropped for this reason).
+> Words from the name and subtitle are indexed already, so they are left out. No cost or
+> spending words: the app shows tokens, not money.
 
 **What's New in 1.4.0:**
+> • A new dashboard built around your projects: Daily Log, Live, Heatmap, Compare and Insights.
 > • Codex: token history and your ChatGPT limits, after you grant access to ~/.codex.
-> • Token totals now include work done by subagents, so they are higher than before.
-> • Exact model versions in the dashboard, for any date range.
-> • Choose which accounts to show.
-> • Faster start, clearer empty screens, better VoiceOver support.
+> • More accurate totals: work done by subagents is included and long replies are counted in full, so numbers are higher than before.
+> • Exact model versions, for any date range.
+> • Much lower memory use, and a first scan about three times faster.
+> • Clearer empty screens and better VoiceOver support.
 
-**Support URL:** https://github.com/OmerYasirOnal/UsageMeter/issues
-**Marketing URL:** https://github.com/OmerYasirOnal/UsageMeter
+**Support URL:** https://omeryasironal.github.io/UsageMeter/support.html
+**Marketing URL:** https://omeryasironal.github.io/UsageMeter/
 **Privacy Policy URL:** https://omeryasironal.github.io/UsageMeter/privacy.html
 
-**App Privacy ("nutrition label"):** **Data Not Collected** — no data types collected,
+**Copyright:** 2026 Omer Yasir Onal
+
+**App Privacy ("nutrition label"):** **Data Not Collected**: no data types collected,
 no tracking. (Backed by `Resources/PrivacyInfo.xcprivacy`.)
 
-**Screenshots (2880×1800, at least one):** take new ones from the App Store build with
-sample data; the current ones show 1.3. Compose with `Scripts/release/caption.swift`.
+**Screenshots (2880×1800, no transparency):** `docs/screenshots/appstore/1` to `5`, in that
+order. Taken from the store build with sample data. Upload them by hand or with
+`Scripts/release/upload_shot.py`, and remove the 1.3 ones.

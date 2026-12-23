@@ -26,16 +26,55 @@ public actor DataEngine {
     private var lastStatus: ServiceStatus?
     private var lastClaude: (stats: ClaudeCodeStats, updated: Date?)?
     private var lastCodex: ProviderLocalStats?
-    private var completedScan = false
 
-    /// The last reading of a limits source. Sources are asked at most once per
-    /// `limitsFloor`, however many triggers fire (timer, popover, wake, button).
-    private struct Reading<Value: Sendable> {
-        var value: Value
-        var readAt: Date
+    /// A limits source: its last good reading and when it was last asked. Asked at
+    /// most once per `limitsFloor`, however many triggers fire (timer, popover, wake),
+    /// and less often while it keeps failing: each question starts a command.
+    private struct Source<Value: Sendable> {
+        private(set) var reading: (value: Value, readAt: Date)?
+        private var attemptedAt: Date?
+        private var failures = 0
+        private(set) var generation = 0
+
+        func isDue(_ now: Date) -> Bool {
+            guard let attemptedAt else { return true }
+            let wait = failures < 2 ? limitsFloor : [300, 900, 1800][min(failures - 2, 2)]
+            return now.timeIntervalSince(attemptedAt) >= wait
+        }
+
+        mutating func begin(_ now: Date) -> Int {
+            attemptedAt = now
+            return generation
+        }
+
+        /// Ignored when the source was cleared while it was being read.
+        mutating func finish(_ value: Value?, started: Int, now: Date) {
+            guard started == generation else { return }
+            if let value {
+                reading = (value, now)
+                failures = 0
+            } else {
+                failures += 1
+                if let reading, now.timeIntervalSince(reading.readAt) >= staleTTL { self.reading = nil }
+            }
+        }
+
+        mutating func clear() {
+            reading = nil
+            attemptedAt = nil
+            failures = 0
+            generation += 1
+        }
+
+        mutating func forgetFailures() {
+            guard failures > 0 else { return }
+            failures = 0
+            attemptedAt = nil
+        }
     }
-    private var account: Reading<AccountUsage>?
-    private var providers: [AIProvider: Reading<ProviderUsage>] = [:]
+    private var account = Source<AccountUsage>()
+    private var providers: [AIProvider: Source<ProviderUsage>] = [:]
+    private var statusAttemptedAt: Date?
     static let limitsFloor: TimeInterval = 60
     /// How long the last good reading is served after a FAILED one. Bounded so a
     /// dead source can't show old numbers forever, while a blip (offline, CLI
@@ -51,7 +90,6 @@ public actor DataEngine {
         providerClients: [any ProviderUsageClient] = [],
         codexTracker: CodexUsageTracker? = nil,
         codexDirectory: @escaping @Sendable () -> URL? = { nil },
-        pricing: Pricing = .loadFromMainBundle(),
         calendar: Calendar = .autoupdatingCurrent,
         claudeCodeSource: ClaudeCodeSource? = nil,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -65,11 +103,9 @@ public actor DataEngine {
         self.codexScanner = codexTracker.map(CodexScanner.init)
         self.codexDirectory = codexDirectory
         self.claudeScanner = ClaudeScanner(source: claudeCodeSource
-            ?? LocalClaudeCodeSource(store: recordStore, pricing: pricing, calendar: calendar))
+            ?? LocalClaudeCodeSource(store: recordStore, calendar: calendar))
         self.lastStatus = statusStore.load()
     }
-
-    public var currentConfiguration: EngineConfiguration { configuration }
 
     public func updateConfiguration(_ newValue: EngineConfiguration) {
         configuration = newValue
@@ -79,35 +115,48 @@ public actor DataEngine {
     /// menu bar shows last-known values instantly.
     public func cachedSnapshot() async -> EngineSnapshot {
         if isEnabled(.claude) { lastClaude = await claudeScanner.cached(now: Date()) }
-        return snapshot(account: nil, providers: [:])
+        return snapshot(now: Date())
     }
 
-    /// Refresh every enabled source. While the first log scan is still running
-    /// (minutes of history can take a while), `onPartial` delivers limits and
-    /// status as soon as they are in.
+    /// Refresh every enabled source. When the log scan or the limits take noticeably
+    /// longer than the other, `onPartial` delivers what is already in.
     public func refreshAll(
+        now: Date = Date(),
         onPartial: (@Sendable (EngineSnapshot) async -> Void)? = nil
     ) async -> EngineSnapshot {
-        async let claudeTask: Void = refreshClaudeCode()
-        async let codexTask: Void = refreshCodexLocal()
-        async let statusTask = refreshStatus()
-        async let accountTask = refreshAccount()
-        async let chatGPTTask = refreshProvider(.chatgpt)
-        async let antigravityTask = refreshProvider(.antigravity)
-
-        _ = await statusTask
-        let account = await accountTask
-        var usages: [AIProvider: ProviderUsage] = [:]
-        usages[.chatgpt] = await chatGPTTask
-        usages[.antigravity] = await antigravityTask
-
-        if !completedScan, let onPartial {
-            await onPartial(snapshot(account: account, providers: usages))
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await self.refreshLogs(now: now); return true }
+            group.addTask { await self.refreshOnlineSources(now: now); return true }
+            _ = await group.next()
+            if let onPartial {
+                group.addTask { try? await Task.sleep(for: .milliseconds(400)); return false }
+                if await group.next() == false {
+                    await onPartial(snapshot(now: now))
+                    _ = await group.next()
+                }
+                group.cancelAll()
+            }
         }
-        await claudeTask
-        await codexTask
-        completedScan = true
-        return snapshot(account: account, providers: usages)
+        Self.returnUnusedMemory()
+        return snapshot(now: now)
+    }
+
+    /// Reading logs leaves freed memory that the allocator keeps for later, although a
+    /// menu bar app then sits idle for minutes. Give it back to the system.
+    public static func returnUnusedMemory() { malloc_zone_pressure_relief(nil, 0) }
+
+    private func refreshLogs(now: Date) async {
+        async let claude: Void = refreshClaudeCode(now: now)
+        async let codex: Void = refreshCodexLocal(now: now)
+        _ = await (claude, codex)
+    }
+
+    private func refreshOnlineSources(now: Date) async {
+        async let status = refreshStatus(now: now)
+        async let account = refreshAccount(now: now)
+        async let chatGPT = refreshProvider(.chatgpt, now: now)
+        async let antigravity = refreshProvider(.antigravity, now: now)
+        _ = await (status, account, chatGPT, antigravity)
     }
 
     // MARK: - Local logs
@@ -141,7 +190,9 @@ public actor DataEngine {
     // MARK: - Status
 
     @discardableResult
-    public func refreshStatus() async -> ServiceStatus? {
+    public func refreshStatus(now: Date = Date()) async -> ServiceStatus? {
+        if let statusAttemptedAt, now.timeIntervalSince(statusAttemptedAt) < Self.limitsFloor { return lastStatus }
+        statusAttemptedAt = now
         if let status = try? await statusClient.fetch() {
             lastStatus = status
             statusStore.save(status)
@@ -152,38 +203,42 @@ public actor DataEngine {
     // MARK: - Limits
 
     /// Claude limits, or nil when none are known. Never throws to the caller.
+    @discardableResult
     public func refreshAccount(now: Date = Date()) async -> AccountUsage? {
         guard isEnabled(.claude) else { return nil }
-        if !isFresh(account?.readAt, now: now) {
-            if var usage = (try? await accountClient.currentUsage()) ?? nil {
-                // The client knows when the numbers were measured; only fill a gap.
-                usage.fetchedAt = usage.fetchedAt ?? now
-                account = Reading(value: usage, readAt: now)
-            } else if isPastTTL(account?.readAt, now: now) {
-                account = nil
-            }
+        if account.isDue(now) {
+            let started = account.begin(now)
+            var usage = (try? await accountClient.currentUsage()) ?? nil
+            // The client knows when the numbers were measured; only fill a gap.
+            if usage != nil, usage?.fetchedAt == nil { usage?.fetchedAt = now }
+            account.finish(usage, started: started, now: now)
         }
-        return account?.value.droppingExpiredWindows(now: now)
+        return currentAccount(now)
     }
 
     /// One extra provider's limits (ChatGPT, AGY), or nil when none are known.
+    @discardableResult
     public func refreshProvider(_ provider: AIProvider, now: Date = Date()) async -> ProviderUsage? {
         guard isEnabled(provider), let client = providerClients[provider] else { return nil }
-        if !isFresh(providers[provider]?.readAt, now: now) {
-            if var usage = (try? await client.currentUsage()) ?? nil {
-                usage.fetchedAt = usage.fetchedAt ?? now
-                providers[provider] = Reading(value: usage, readAt: now)
-            } else if isPastTTL(providers[provider]?.readAt, now: now) {
-                providers[provider] = nil
-            }
+        if providers[provider, default: Source()].isDue(now) {
+            let started = providers[provider, default: Source()].begin(now)
+            var usage = (try? await client.currentUsage()) ?? nil
+            if usage != nil, usage?.fetchedAt == nil { usage?.fetchedAt = now }
+            providers[provider, default: Source()].finish(usage, started: started, now: now)
         }
-        return providers[provider]?.value.droppingExpiredWindows(now: now)
+        return currentLimits(provider, now)
     }
 
     /// Forget one provider's limits so the next refresh asks its source at once
     /// (after connecting, disconnecting, or changing folder access).
     public func clearLimits(for provider: AIProvider) {
-        if provider == .claude { account = nil } else { providers[provider] = nil }
+        if provider == .claude { account.clear() } else { providers[provider, default: Source()].clear() }
+    }
+
+    /// Ask failing sources again at once: the user pressed refresh, or the network is back.
+    public func retryFailedSources() {
+        account.forgetFailures()
+        for provider in providers.keys { providers[provider]?.forgetFailures() }
     }
 
     // MARK: - Reset
@@ -196,9 +251,9 @@ public actor DataEngine {
         lastStatus = nil
         lastClaude = nil
         lastCodex = nil
-        account = nil
-        providers = [:]
-        completedScan = false
+        account.clear()
+        for provider in providers.keys { providers[provider]?.clear() }
+        statusAttemptedAt = nil
     }
 
     // MARK: - Private
@@ -207,22 +262,22 @@ public actor DataEngine {
         configuration.enabledProviders.contains(provider)
     }
 
-    private func isFresh(_ readAt: Date?, now: Date) -> Bool {
-        readAt.map { now.timeIntervalSince($0) < Self.limitsFloor } ?? false
+    private func currentAccount(_ now: Date) -> AccountUsage? {
+        isEnabled(.claude) ? account.reading?.value.droppingExpiredWindows(now: now) : nil
     }
 
-    private func isPastTTL(_ readAt: Date?, now: Date) -> Bool {
-        readAt.map { now.timeIntervalSince($0) >= Self.staleTTL } ?? true
+    private func currentLimits(_ provider: AIProvider, _ now: Date) -> ProviderUsage? {
+        isEnabled(provider) ? providers[provider]?.reading?.value.droppingExpiredWindows(now: now) : nil
     }
 
-    private func snapshot(account: AccountUsage?, providers: [AIProvider: ProviderUsage]) -> EngineSnapshot {
+    private func snapshot(now: Date) -> EngineSnapshot {
         EngineSnapshot(
             claudeCode: lastClaude?.stats ?? .empty,
             codexLocal: lastCodex,
             status: lastStatus,
-            account: account,
-            chatGPT: providers[.chatgpt],
-            antigravity: providers[.antigravity],
+            account: currentAccount(now),
+            chatGPT: currentLimits(.chatgpt, now),
+            antigravity: currentLimits(.antigravity, now),
             lastUpdated: lastClaude?.updated,
             ledger: UsageLedger.build(claude: lastClaude?.stats.dailyByFolder ?? [], codex: lastCodex?.dailyByFolder ?? [],
                                       resolver: resolver)

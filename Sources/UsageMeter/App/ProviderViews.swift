@@ -16,6 +16,12 @@ struct ProviderSetupView: View {
         }
     }
 
+    #if APPSTORE
+    private static let agyMissing = ""
+    #else
+    private static let agyMissing = "The agy command wasn't found on this Mac. AGY limits come from it."
+    #endif
+
     private var message: String {
         switch model.state(of: provider) {
         case .live, .loading:
@@ -33,7 +39,7 @@ struct ProviderSetupView: View {
             switch provider {
             case .claude: return "Claude Code wasn't found on this Mac. Install it and run it once to see your limits."
             case .chatgpt: return "Codex wasn't found on this Mac. ChatGPT limits come from its local logs."
-            case .antigravity: return "The agy command wasn't found on this Mac. AGY limits come from it."
+            case .antigravity: return Self.agyMissing
             }
         case .waiting:
             switch provider {
@@ -41,6 +47,8 @@ struct ProviderSetupView: View {
             case .chatgpt: return "No current reading. Limits update the next time you use Codex."
             case .antigravity: return "No current reading yet."
             }
+        case .noLimitsInThisVersion:
+            return "This version shows Claude Code tokens. Claude's limit percentages aren't available in it."
         case .settingsUnreadable:
             return "~/.claude/settings.json isn't valid JSON, so UsageMeter left it alone. Fix the file, then refresh."
         }
@@ -60,15 +68,33 @@ struct ProviderSetupView: View {
         #endif
         case .needsFolderAccess:
             Button("Grant Access to ~/\(provider == .claude ? ".claude" : ".codex")…") {
-                Task {
-                    if provider == .claude { await model.grantClaudeFolderAccess() } else { await model.grantCodexFolderAccess() }
-                }
+                #if APPSTORE
+                Task { await model.grantAccess(to: provider) }
+                #endif
             }
         default:
             EmptyView()
         }
     }
 }
+
+#if APPSTORE
+/// One button per folder the user hasn't opened to UsageMeter yet.
+struct GrantButtons: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ForEach(model.ungrantedProviders) { provider in
+            Button {
+                Task { await model.grantAccess(to: provider) }
+            } label: {
+                Label("Grant Access to \(provider == .claude ? "Claude Code (~/.claude)" : "Codex (~/.codex)")…",
+                      systemImage: "folder.badge.plus")
+            }
+        }
+    }
+}
+#endif
 
 /// Dismissible message from the last connect or sign-in attempt.
 struct ProviderNoticeView: View {
@@ -107,7 +133,7 @@ extension AppModel {
     /// The gauge shown in the menu bar and window headers: one arc per visible
     /// provider, filled to the limit that will stop the user first.
     func gaugeImage(pointSize: CGFloat = 16, now: Date = Date()) -> NSImage {
-        let providers = visibleProviders
+        let providers = limitProviders
         func percent(_ provider: AIProvider) -> Double? { snapshot.limits(for: provider)?.bindingMetric?.metric.percent }
 
         if providers.count >= 2 {

@@ -20,7 +20,6 @@ import Foundation
             percent: 80, resetsAt: now.addingTimeInterval(3600),
             startPercent: 20, startDate: now.addingTimeInterval(-3600),
             now: now)
-        #expect(p.willExhaustBeforeReset)
         #expect(abs((p.ratePerHour ?? 0) - 60) < 0.01)
         if case .exhausts(let ttl, let margin) = p.status {
             #expect(abs(ttl - 1200) < 1)      // ~20 min
@@ -34,7 +33,6 @@ import Foundation
             percent: 30, resetsAt: now.addingTimeInterval(3600),
             startPercent: 20, startDate: now.addingTimeInterval(-3600),
             now: now)
-        #expect(!p.willExhaustBeforeReset)
         if case .resetsFirst(let ttl) = p.status {
             #expect(ttl > 3600)   // limit is beyond the reset
         } else { Issue.record("expected .resetsFirst, got \(p.status)") }

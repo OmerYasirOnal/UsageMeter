@@ -67,13 +67,6 @@ struct LiveSection: View {
         var bucket: TimeInterval { self == .quarter ? 60 : self == .hour ? 120 : 600 }
     }
 
-    private struct Bucket: Identifiable {
-        var start: Date
-        var item: UsageItem
-        var tokens: Int
-        var id: String { "\(start.timeIntervalSince1970)|\(item.id)" }
-    }
-
     var body: some View {
         TimelineView(.periodic(from: .now, by: 10)) { context in
             let now = context.date
@@ -110,41 +103,47 @@ struct LiveSection: View {
             totals[start, default: [:]][colors.stacked(state.dimension.item(of: event)), default: 0] += event.usage.totalTokens
         }
         let order = colors.items + [ItemColors.other]
-        let buckets = totals.keys.sorted().flatMap { start in
-            order.compactMap { item in totals[start]?[item].map { Bucket(start: start, item: item, tokens: $0) } }
-        }
+        let buckets = StackSegment.stack(totals.sorted { $0.key < $1.key }.map { (x: $0.key, values: $0.value) }, order: order)
         let shown = Set(buckets.map(\.item))
         let end = Date(timeIntervalSince1970: origin + span.bucket)
         return VStack(alignment: .leading, spacing: 10) {
             CardTitle(title: "Tokens every \(Int(span.bucket / 60)) \(span.bucket == 60 ? "minute" : "minutes")")
             Chart(buckets) { bucket in
-                RectangleMark(xStart: .value("From", bucket.start.addingTimeInterval(span.bucket * 0.08)),
-                              xEnd: .value("To", bucket.start.addingTimeInterval(span.bucket * 0.92)),
-                              yStart: .value("Tokens", below(bucket, buckets)),
-                              yEnd: .value("Tokens", below(bucket, buckets) + bucket.tokens))
+                RectangleMark(xStart: .value("From", bucket.x.addingTimeInterval(span.bucket * 0.12)),
+                              xEnd: .value("To", bucket.x.addingTimeInterval(span.bucket * 0.88)),
+                              yStart: .value("Tokens", bucket.from),
+                              yEnd: .value("Tokens", bucket.to))
                     .foregroundStyle(colors.color(bucket.item))
+                    .cornerRadius(2)
             }
             .chartXScale(domain: end.addingTimeInterval(-span.seconds - span.bucket)...end)
-            .chartYAxis {
-                AxisMarks { value in
-                    AxisGridLine()
-                    AxisValueLabel { if let n = value.as(Int.self) { Text(Formatting.axisTokens(n)) } }
+            .chartXAxis {
+                AxisMarks(values: clockMarks(until: end)) { _ in
+                    AxisValueLabel(format: .dateTime.hour().minute(), anchor: .top)
                 }
             }
-            .frame(height: 170)
+            .tokenAxis()
+            .frame(height: 200)
             .accessibilityLabel("Tokens over the last \(span.prose)")
             ColorLegend(items: order.filter(shown.contains).map { ($0, colors.color($0)) })
         }
         .card()
     }
 
-    private func below(_ bucket: Bucket, _ all: [Bucket]) -> Int {
-        all.prefix { $0.id != bucket.id }.filter { $0.start == bucket.start }.reduce(0) { $0 + $1.tokens }
+    /// Round clock times: every 5 or 15 minutes, or every hour.
+    private func clockMarks(until end: Date) -> [Date] {
+        let step: TimeInterval = span == .quarter ? 300 : span == .hour ? 900 : 3600
+        // Half-hour time zones still get whole local hours.
+        let offset = TimeInterval(TimeZone.current.secondsFromGMT(for: end))
+        let last = ((end.timeIntervalSince1970 + offset) / step).rounded(.down) * step - offset
+        return stride(from: last, to: end.timeIntervalSince1970 - span.seconds, by: -step).map { Date(timeIntervalSince1970: $0) }
+            .filter { end.timeIntervalSince($0) > span.seconds * 0.03 }
     }
 
     private func rows(_ events: [LiveEvent], now: Date) -> some View {
         let groups = events.grouped(by: state.dimension)
         let total = UsageTotals(events).usage.totalTokens
+        let largest = max(1, groups.first?.totals.usage.totalTokens ?? 1)
         return VStack(alignment: .leading, spacing: 10) {
             CardTitle(title: state.dimension == .project ? "By project" : "By model")
             ForEach(groups) { group in
@@ -158,10 +157,16 @@ struct LiveSection: View {
                         Text(own.grouped(by: state.dimension.other).prefix(3).map(\.item.name).joined(separator: ", "))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    Spacer()
+                    .frame(width: 210, alignment: .leading)
+                    UsageBar(percent: Double(group.totals.usage.totalTokens) / Double(largest) * 100, color: colors.color(group.item),
+                             height: 6, showsThresholdTicks: false)
+                        .accessibilityHidden(true)
                     Text(isActive ? "active" : Formatting.relativeUpdated(last, now: now))
-                        .font(.caption).foregroundStyle(isActive ? Theme.ok : .secondary)
-                    Text("\(group.totals.responses) replies").font(.caption).foregroundStyle(.secondary).frame(width: 76, alignment: .trailing)
+                        .font(.caption.weight(isActive ? .semibold : .regular)).foregroundStyle(isActive ? Theme.ok : .secondary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(isActive ? Theme.ok.opacity(0.13) : .clear, in: Capsule())
+                        .frame(width: 64)
+                    Text("\(group.totals.responses) \(group.totals.responses == 1 ? "reply" : "replies")").font(.caption).foregroundStyle(.secondary).frame(width: 76, alignment: .trailing)
                     Text(Formatting.percent(Double(group.totals.usage.totalTokens) / Double(max(1, total)) * 100))
                         .font(.caption).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
                     Text(Formatting.tokens(group.totals.usage.totalTokens)).font(.callout.weight(.semibold)).frame(width: 64, alignment: .trailing)

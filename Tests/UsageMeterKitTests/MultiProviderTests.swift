@@ -194,7 +194,6 @@ final class MultiProviderTests: XCTestCase {
         let snap = await engine.refreshAll()
         XCTAssertNil(snap.chatGPT)
         XCTAssertEqual(snap.antigravity?.metrics.first?.metric.displayPercent, 12)
-        XCTAssertEqual(snap.activeExtraProviders.count, 1)
     }
 
     // MARK: - GaugeGeometry multi-segment math

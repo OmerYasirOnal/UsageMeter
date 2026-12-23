@@ -12,7 +12,6 @@ struct MenuBarContentView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var folderGranted = ClaudeFolderAccess.isGranted
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,7 +30,8 @@ struct MenuBarContentView: View {
                     ProviderNoticeView()
                     headroomBanner
                     usageCard
-                    ForEach(model.visibleProviders.filter(hasCard)) { providerCard($0) }
+                    // With no usage at all, the Today card already asks for the folders.
+                    ForEach(model.limitProviders.filter { !model.snapshot.ledger.isEmpty || model.state(of: $0) != .needsFolderAccess }) { providerCard($0) }
 
                     // When there is no Claude account session metric, show the local
                     // 5-hour block countdown so the popover still answers "when does my window reset".
@@ -66,7 +66,6 @@ struct MenuBarContentView: View {
             }
         }
         .task { await model.followLive() }
-        .onAppear { folderGranted = ClaudeFolderAccess.isGranted }
     }
 
     // MARK: - Header
@@ -90,7 +89,7 @@ struct MenuBarContentView: View {
                     .frame(width: 26, height: 26)
             } else {
                 iconButton("arrow.clockwise", help: "Refresh now (⌘R)") {
-                    Task { await model.refresh() }
+                    Task { await model.refreshNow() }
                 }
                 .keyboardShortcut("r", modifiers: .command)
             }
@@ -115,17 +114,6 @@ struct MenuBarContentView: View {
     }
 
     // MARK: - Provider cards
-
-    /// The store build reads limits only when a status line already saves them, so
-    /// a missing Claude reading there isn't something the user can fix.
-    private func hasCard(_ provider: AIProvider) -> Bool {
-        #if APPSTORE
-        if case .live = model.state(of: provider) { return true }
-        return provider != .claude
-        #else
-        return true
-        #endif
-    }
 
     @ViewBuilder
     private var limitBanner: some View {
@@ -242,6 +230,14 @@ struct MenuBarContentView: View {
 
     // MARK: - Where the tokens go
 
+    /// Tokens per day over two weeks, today last.
+    private var recentDays: [Double] {
+        let window = DayWindow(count: 14)
+        let entries = model.snapshot.ledger.within(window).filter { model.isVisible($0.provider) }
+        let days = Dictionary(grouping: entries, by: \.day).mapValues { UsageTotals($0).usage.totalTokens }
+        return days.isEmpty ? [] : window.days.map { Double(days[$0] ?? 0) }
+    }
+
     /// What is running now, then today's projects.
     private var usageCard: some View {
         let today = DayWindow(count: 1)
@@ -255,7 +251,9 @@ struct MenuBarContentView: View {
                 #if APPSTORE
                 statusIncidentRow
                 #endif
-                Text(Formatting.tokens(total)).font(.callout.weight(.semibold)).monospacedDigit()
+                Sparkline(values: recentDays, color: Theme.data).frame(width: 84, height: 18)
+                    .help("The last 14 days")
+                Text(Formatting.tokens(total)).font(.title3.weight(.bold)).monospacedDigit()
             }
             if model.snapshot.ledger.isEmpty {
                 emptyState
@@ -307,19 +305,12 @@ struct MenuBarContentView: View {
                 .font(.caption2).foregroundStyle(.secondary)
         } else {
             #if APPSTORE
-            if !folderGranted {
+            if !model.ungrantedProviders.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("UsageMeter reads Claude Code's local session logs: token counts only, never your messages.")
+                    Text("UsageMeter reads the session logs of Claude Code and Codex: token counts only, never your messages. Choose the ones you use.")
                         .font(.caption2).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button {
-                        Task {
-                            await model.grantClaudeFolderAccess()
-                            folderGranted = ClaudeFolderAccess.isGranted
-                        }
-                    } label: {
-                        Label("Grant Access to ~/.claude…", systemImage: "folder.badge.plus")
-                    }
+                    GrantButtons()
                     if model.lastGrantDeclinedAt != nil {
                         Text("You can grant access anytime in Settings › Data.")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -343,7 +334,7 @@ struct MenuBarContentView: View {
     private func blockHeroCard(_ block: UsageBlock) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                SectionLabel(text: "Current 5-hour block")
+                SectionLabel(text: "Current 5-hour window")
                 Spacer()
                 Text(Formatting.tokens(block.totalTokens))
                     .font(.caption.weight(.semibold)).monospacedDigit()
@@ -374,6 +365,7 @@ struct MenuBarContentView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            #if !APPSTORE
             if let update = model.availableUpdate {
                 Link(destination: update.url) {
                     Label("Update available: v\(update.version)", systemImage: "arrow.down.circle")
@@ -381,6 +373,7 @@ struct MenuBarContentView: View {
                 }
                 .foregroundStyle(Theme.accent)
             }
+            #endif
             HStack(spacing: 8) {
                 Button { openDashboard() } label: {
                     Label("Dashboard", systemImage: "chart.bar.xaxis")

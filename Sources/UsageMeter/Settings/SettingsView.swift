@@ -2,6 +2,9 @@ import SwiftUI
 import AppKit
 import UserNotifications
 import UsageMeterKit
+#if !APPSTORE
+import UsageMeterDirect
+#endif
 
 /// Tabbed settings, standard macOS anatomy. Each tab is its own focused Form;
 /// the window (the `Settings` scene) hugs the active tab's content height.
@@ -47,12 +50,12 @@ private struct GeneralSettingsTab: View {
             Section("Menu bar") {
                 Picker("Next to icon", selection: $model.settings.menuBarReadout) {
                     ForEach(MenuBarReadout.allCases.filter {
-                        $0 == model.settings.menuBarReadout || MenuBarReadout.availableCases(for: model.visibleProviders).contains($0)
+                        $0 == model.settings.menuBarReadout || MenuBarReadout.availableCases(for: model.limitProviders).contains($0)
                     }, id: \.self) { mode in
                         Text(mode.label).tag(mode)
                     }
                 }
-                Text("The ring has one arc per account shown, filled to its highest limit. With no limits it shows how much of the 5-hour block has passed.")
+                Text("The ring has one arc per account shown, filled to its highest limit. With no limits it shows how much of the 5-hour window has passed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -93,17 +96,40 @@ private struct GeneralSettingsTab: View {
 private struct DataSettingsTab: View {
     @EnvironmentObject private var model: AppModel
 
+    #if !APPSTORE
     /// Raw editor text — the user types freely; we normalize into settings only on
     /// commit (Apply / focus loss / folder pick), never per keystroke. This avoids
     /// the lossy round-trip that resets the insertion point and the per-keystroke
     /// engine rescans.
     @State private var rootsText = ""
     @FocusState private var rootsFocused: Bool
-    @State private var folderGranted = ClaudeFolderAccess.isGranted
-    @State private var codexFolderGranted = CodexFolderAccess.isGranted
+    #endif
 
     var body: some View {
         Form {
+            #if APPSTORE
+            Section("Folders UsageMeter can read") {
+                folderRow("Claude Code", path: ClaudeFolderAccess.grantedPathDisplay, granted: ClaudeFolderAccess.isGranted, provider: .claude)
+                folderRow("Codex", path: CodexFolderAccess.grantedPathDisplay, granted: CodexFolderAccess.isGranted, provider: .chatgpt)
+                ForEach(model.settings.projectRootPaths, id: \.self) { path in
+                    LabeledContent {
+                        Button("Remove") { removeFolder(path) }
+                    } label: {
+                        Text((path as NSString).lastPathComponent)
+                        Text(path).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                HStack {
+                    Text("More Claude Code logs, for example from Xcode's coding assistant.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add Folder…") { chooseFolder() }
+                }
+                Text("Read-only. UsageMeter takes token counts, model names, project folders and limits from the logs, never your messages.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #else
             Section("Claude Code logs") {
                 Text("Folders scanned for Claude Code session logs (one path per line). Leave empty to use the defaults (~/.claude/projects and the Xcode CodingAssistant path).")
                     .font(.caption)
@@ -127,52 +153,6 @@ private struct DataSettingsTab: View {
                     }
                     Spacer()
                 }
-
-                // Sandbox grant row — App Store build only. The direct-download
-                // build reads ~/.claude without a grant, so showing the button
-                // there just asks users to reason about distribution channels.
-                #if APPSTORE
-                HStack {
-                    if folderGranted {
-                        // Show WHICH folder is granted — a wrong pick used to hide
-                        // behind a bare "granted" label with no way out.
-                        Label(ClaudeFolderAccess.grantedPathDisplay ?? "Folder access granted",
-                              systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok).font(.caption)
-                        Button("Change…") {
-                            Task { await model.changeClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
-                        }
-                    } else {
-                        Button("Grant Access to ~/.claude…") {
-                            Task { await model.grantClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
-                        }
-                    }
-                    Spacer()
-                }
-                Text("UsageMeter needs one-time permission to read your Claude folder (token counts only, never messages).")
-                    .font(.caption2).foregroundStyle(.secondary)
-                #endif
-            }
-
-            #if APPSTORE
-            Section("Codex / ChatGPT logs (optional)") {
-                HStack {
-                    if codexFolderGranted {
-                        Label(CodexFolderAccess.grantedPathDisplay ?? "Folder access granted",
-                              systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok).font(.caption)
-                        Button("Change…") {
-                            Task { await model.changeCodexFolderAccess(); codexFolderGranted = CodexFolderAccess.isGranted }
-                        }
-                    } else {
-                        Button("Grant Access to ~/.codex…") {
-                            Task { await model.grantCodexFolderAccess(); codexFolderGranted = CodexFolderAccess.isGranted }
-                        }
-                    }
-                    Spacer()
-                }
-                Text("Reads local Codex session logs (`rate_limits` and model token counts only). No Keychain, no network, never messages.")
-                    .font(.caption2).foregroundStyle(.secondary)
             }
             #endif
 
@@ -186,16 +166,15 @@ private struct DataSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        #if !APPSTORE
         .onAppear {
             rootsText = model.settings.projectRootPaths.joined(separator: "\n")
-            // Returning to the tab must reflect a grant made elsewhere (popover
-            // CTA, welcome window) — the seed at init happens only once.
-            folderGranted = ClaudeFolderAccess.isGranted
-            codexFolderGranted = CodexFolderAccess.isGranted
         }
         .onDisappear { commitRoots() }   // leaving the tab commits, like focus loss
+        #endif
     }
 
+    #if !APPSTORE
     /// Normalize the raw editor text into the settings array (only if changed).
     private func commitRoots() {
         let parsed = rootsText
@@ -206,6 +185,7 @@ private struct DataSettingsTab: View {
             model.settings.projectRootPaths = parsed
         }
     }
+    #endif
 
     private func chooseFolder() {
         // Accessory (LSUIElement) apps aren't frontmost; activate so the panel
@@ -220,6 +200,10 @@ private struct DataSettingsTab: View {
             // access to these folders across relaunches — the panel's own grant
             // dies with the process.
             panel.urls.forEach { ClaudeFolderAccess.rememberExtraFolder($0) }
+            #if APPSTORE
+            let known = Set(model.settings.projectRootPaths)
+            model.settings.projectRootPaths += panel.urls.map(\.path).filter { !known.contains($0) }
+            #else
             // An empty list means "the defaults": spell them out so the new folder
             // is added to them instead of replacing them.
             var lines = rootsText.isEmpty
@@ -228,8 +212,34 @@ private struct DataSettingsTab: View {
             lines.append(contentsOf: panel.urls.map { $0.path })
             rootsText = lines.joined(separator: "\n")
             commitRoots()
+            #endif
         }
     }
+
+    #if APPSTORE
+    private func folderRow(_ name: String, path: String?, granted: Bool, provider: AIProvider) -> some View {
+        LabeledContent {
+            HStack {
+                Button(granted ? "Change…" : "Grant Access…") {
+                    Task { await model.grantAccess(to: provider) }   // the old grant stays until a new one works
+                }
+                if granted { Button("Remove") { Task { await model.revokeAccess(to: provider) } } }
+            }
+        } label: {
+            Text(name)
+            if granted {
+                Label(path ?? "Access granted", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
+            } else {
+                Text("No access yet")
+            }
+        }
+    }
+
+    private func removeFolder(_ path: String) {
+        ClaudeFolderAccess.forgetExtraFolder(URL(fileURLWithPath: path, isDirectory: true))
+        model.settings.projectRootPaths.removeAll { $0 == path }
+    }
+    #endif
 }
 
 // MARK: - Notifications
@@ -337,7 +347,7 @@ private struct NotificationSettingsTab: View {
     private var customMillions: Binding<Double> {
         Binding(
             get: { Double(model.settings.dailyBudgetTokens) / 1_000_000 },
-            set: { model.settings.dailyBudgetTokens = max(0, Int(($0 * 1_000_000).rounded())) }
+            set: { model.settings.dailyBudgetTokens = Int(min(max($0, 0), 1_000_000) * 1_000_000) }
         )
     }
 }
@@ -408,7 +418,11 @@ private struct AccountSettingsTab: View {
             return "Limits come from Codex itself and tokens from its session logs on this Mac. Your ChatGPT sign-in is never read."
             #endif
         case .antigravity:
+            #if APPSTORE
+            return ""
+            #else
             return "Limits come from the agy command (agy usage)."
+            #endif
         }
     }
 }
@@ -417,8 +431,10 @@ private struct AccountSettingsTab: View {
 
 private struct AboutSettingsTab: View {
     @EnvironmentObject private var model: AppModel
+    #if !APPSTORE
     @State private var checking = false
     @State private var outcome: UpdateChecker.Outcome?
+    #endif
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -462,14 +478,20 @@ private struct AboutSettingsTab: View {
                 #endif
             }
             Section("Privacy") {
-                Label("Local logs: UsageMeter reads only token counts, model names, and timestamps, never message content.",
+                Label("From the logs on this Mac, UsageMeter takes token counts, model names, project folders, timestamps, message IDs and limits, never message content.",
                       systemImage: "lock.shield")
                     .font(.caption)
                 Text("Your usage data stays on this Mac. There is no analytics and no account.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Link("Privacy Policy", destination: AppLinks.privacy)
             }
             Section {
+                Link("Help and Support", destination: AppLinks.support)
+                Link("Source Code (MIT License)", destination: AppLinks.source)
+                if let copyright = Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String {
+                    Text(copyright).font(.caption2).foregroundStyle(.secondary)
+                }
                 Text("UsageMeter is an independent tool, not affiliated with Anthropic, OpenAI, or Google.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)

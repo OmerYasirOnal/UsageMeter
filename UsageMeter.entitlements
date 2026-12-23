@@ -3,7 +3,7 @@
 <!--
   App Sandbox entitlements for the Mac App Store build (set on the Xcode app
   target). The SwiftPM `make app` build is ad-hoc signed and NOT sandboxed, so
-  this file is not applied there — see docs/APP_STORE.md.
+  this file is not applied there.
 
   - app-sandbox: required by the Mac App Store.
   - network.client: Claude's public status page.

@@ -6,18 +6,10 @@ import UsageMeterKit
 struct UsageSection: View {
     let ledger: LedgerView
     @Bindable var state: DashboardState
-    let insights: [OptimizationInsight]
+    let visible: [AIProvider]
 
     @State private var selectedDay: String?
-    @State private var hoveredDay: String?
     @State private var open: Set<String> = []
-
-    private struct Segment: Identifiable {
-        var day: Date
-        var item: UsageItem
-        var value: Int
-        var id: String { "\(day.timeIntervalSince1970)|\(item.id)" }
-    }
 
     /// The selection, unless a filter moved it out of the period.
     private var day: String? { selectedDay.flatMap { ledger.window.contains($0) ? $0 : nil } }
@@ -27,111 +19,15 @@ struct UsageSection: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 14) {
                 LiveStrip { state.section = .live }
-                chartCard(current)
+                DayChart(ledger: ledger, measure: state.measure, rangeLabel: state.range.proseLabel,
+                         dimension: $state.dimension, selectedDay: $selectedDay)
                 tiles(current)
-                ForEach(insights.prefix(2)) { InsightRow(insight: $0, state: state).card() }
-                if insights.count > 2 {
-                    Button("All \(insights.count) insights") { state.section = .insights }.buttonStyle(.link)
-                }
+                InsightPreview(state: state, visible: visible)
             }
             .frame(maxWidth: .infinity)
             breakdown(day.map { day in current.filter { $0.day == day } } ?? current)
                 .frame(width: 320)
         }
-    }
-
-    // MARK: - Chart
-
-    private func segments(_ entries: [UsageEntry]) -> [Segment] {
-        var totals: [String: [UsageItem: UsageTotals]] = [:]
-        for entry in entries {
-            let item = ledger.colors.stacked(state.dimension.item(of: entry))
-            totals[entry.day, default: [:]][item, default: UsageTotals()].add(entry)
-        }
-        let order = ledger.colors.items + [ItemColors.other]
-        return ledger.window.days.flatMap { key -> [Segment] in
-            guard let date = DayWindow.date(key), let items = totals[key] else { return [] }
-            return order.compactMap { item in
-                items[item].map { Segment(day: date, item: item, value: $0.value(state.measure)) }
-            }
-        }
-    }
-
-    private func chartCard(_ entries: [UsageEntry]) -> some View {
-        let segments = segments(entries)
-        let shown = Set(segments.map(\.item))
-        let legend = (ledger.colors.items + [ItemColors.other]).filter(shown.contains)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                CardTitle(title: "\(state.measure.label) per day", subtitle: "Click a day to see what it was spent on.")
-                Spacer()
-                DimensionPicker(dimension: $state.dimension)
-            }
-            Chart(segments) { segment in
-                BarMark(x: .value("Day", segment.day, unit: .day), y: .value(state.measure.label, segment.value))
-                    .foregroundStyle(ledger.colors.color(segment.item))
-                    .opacity(isDimmed(segment.day) ? 0.35 : 1)
-            }
-            .chartXScale(domain: xDomain)
-            .chartXAxis {
-                AxisMarks(values: axisDays) { _ in
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                }
-            }
-            .chartYAxis {
-                AxisMarks { value in
-                    AxisGridLine()
-                    AxisValueLabel { if let n = value.as(Int.self) { Text(Formatting.axisTokens(n)) } }
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geo in
-                    Rectangle().fill(.clear).contentShape(Rectangle())
-                        .onTapGesture { location in
-                            let key = dayKey(at: location, proxy, geo)
-                            selectedDay = key == day ? nil : key
-                        }
-                        .onContinuousHover { phase in
-                            if case .active(let location) = phase { hoveredDay = dayKey(at: location, proxy, geo) } else { hoveredDay = nil }
-                        }
-                }
-            }
-            .frame(height: 230)
-            .accessibilityLabel("\(state.measure.label) per day, \(state.range.proseLabel)")
-            Text(hoverText(entries)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            ColorLegend(items: legend.map { ($0, ledger.colors.color($0)) })
-        }
-        .card()
-    }
-
-    /// About seven labels, none so close to the edge that it would be cut off.
-    private var axisDays: [Date] {
-        let days = ledger.window.days, step = max(1, days.count / 7)
-        return stride(from: 0, to: max(1, days.count - (step > 1 ? step / 2 : 0)), by: step).compactMap { DayWindow.date(days[$0]) }
-    }
-
-    private var xDomain: ClosedRange<Date> {
-        let start = DayWindow.date(ledger.window.first) ?? Date()
-        let end = DayWindow.date(ledger.window.last).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) } ?? Date()
-        return start...max(start, end)
-    }
-
-    private func isDimmed(_ date: Date) -> Bool { day.map { $0 != DayWindow.key(date) } ?? false }
-
-    private func dayKey(at location: CGPoint, _ proxy: ChartProxy, _ geo: GeometryProxy) -> String? {
-        guard let anchor = proxy.plotFrame else { return nil }
-        let frame = geo[anchor]
-        guard frame.contains(location), let date: Date = proxy.value(atX: location.x - frame.minX) else { return nil }
-        let key = DayWindow.key(date)
-        return ledger.window.contains(key) ? key : nil
-    }
-
-    private func hoverText(_ entries: [UsageEntry]) -> String {
-        guard let hoveredDay else { return "Point at a day for its total." }
-        let groups = entries.filter { $0.day == hoveredDay }.grouped(by: state.dimension, measure: state.measure)
-        let total = groups.reduce(0) { $0 + $1.totals.value(state.measure) }
-        let top = groups.first.map { ", most on \($0.item.name)" } ?? ""
-        return "\(Self.title(hoveredDay)): \(Formatting.tokens(total))\(top)"
     }
 
     static func title(_ day: String) -> String {
@@ -148,6 +44,7 @@ struct UsageSection: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(day.map(Self.title) ?? state.range.proseLabel.capitalized).font(.headline)
                 Spacer()
+                dayStepper
                 if day != nil { Button("Show all days") { selectedDay = nil }.buttonStyle(.link).font(.caption) }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -176,6 +73,19 @@ struct UsageSection: View {
         .card()
     }
 
+    /// The same as clicking a bar, for the keyboard and VoiceOver.
+    private var dayStepper: some View {
+        HStack(spacing: 2) {
+            Button("Previous day", systemImage: "chevron.left") { selectedDay = ledger.activeDay(from: day, by: -1) }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+                .help("Previous day (⌘←)")
+            Button("Next day", systemImage: "chevron.right") { selectedDay = ledger.activeDay(from: day, by: 1) }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+                .help("Next day (⌘→)")
+        }
+        .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.small)
+    }
+
     @ViewBuilder
     private var periodChange: some View {
         if let previous = ledger.previous, ledger.previousIsComplete {
@@ -189,14 +99,128 @@ struct UsageSection: View {
 
     private func tiles(_ entries: [UsageEntry]) -> some View {
         let totals = UsageTotals(entries)
-        let days = Dictionary(grouping: entries, by: \.day).mapValues { UsageTotals($0).value(state.measure) }
-        let sum = days.values.reduce(0, +)
+        let byDay = Dictionary(grouping: entries, by: \.day).mapValues { UsageTotals($0) }
+        let days = ledger.window.days.compactMap { byDay[$0] }
+        let sum = days.reduce(0) { $0 + $1.value(state.measure) }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
             StatTile(value: Formatting.tokens(days.isEmpty ? 0 : sum / days.count), label: "per active day")
             StatTile(value: "\(days.count) of \(ledger.window.days.count)", label: "days active")
-            StatTile(value: Formatting.tokens(totals.contextPerResponse), label: "read per reply")
-            StatTile(value: Formatting.tokens(totals.outputPerResponse), label: "written per reply")
+            StatTile(value: Formatting.tokens(totals.contextPerResponse), label: "read per reply",
+                     trend: days.map { Double($0.contextPerResponse) })
+            StatTile(value: Formatting.tokens(totals.outputPerResponse), label: "written per reply",
+                     trend: days.map { Double($0.outputPerResponse) })
         }
+    }
+}
+
+/// Stacked days. Apart from the section, so opening a row beside it doesn't redraw it.
+struct DayChart: View {
+    let ledger: LedgerView
+    let measure: UsageMeasure
+    let rangeLabel: String
+    @Binding var dimension: UsageDimension
+    @Binding var selectedDay: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // Day → the items in it, folded into the seven colors and "Other".
+        let days = Dictionary(grouping: ledger.current, by: \.day)
+        let order = ledger.colors.items + [ItemColors.other]
+        let columns = ledger.window.days.compactMap { key -> (x: Date, values: [UsageItem: Int])? in
+            guard let date = DayWindow.date(key), let entries = days[key] else { return nil }
+            var values: [UsageItem: Int] = [:]
+            for group in entries.grouped(by: dimension, measure: measure) {
+                values[ledger.colors.stacked(group.item), default: 0] += group.totals.value(measure)
+            }
+            return (date, values)
+        }
+        let segments = StackSegment.stack(columns, order: order)
+        let shown = Set(segments.map(\.item))
+        let sums = columns.map { $0.values.values.reduce(0, +) }.filter { $0 > 0 }
+        let average = sums.isEmpty ? 0 : sums.reduce(0, +) / sums.count
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                CardTitle(title: "\(measure.label) per day", subtitle: "Click a day to see what it was spent on.")
+                Spacer()
+                if sums.count > 2 {
+                    HStack(spacing: 5) {
+                        Line().stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 18, height: 1)
+                        Text("Average \(Formatting.tokens(average))").monospacedDigit()
+                    }
+                    .font(.caption).foregroundStyle(.secondary).fixedSize().padding(.top, 5).padding(.trailing, 6)
+                }
+                DimensionPicker(dimension: $dimension)
+            }
+            Chart {
+                ForEach(segments) { segment in
+                    BarMark(x: .value("Day", segment.x, unit: .day), yStart: .value(measure.label, segment.from),
+                            yEnd: .value(measure.label, segment.to), width: .ratio(0.74))
+                        .foregroundStyle(ledger.colors.color(segment.item))
+                        .cornerRadius(2)
+                        .opacity(isDimmed(segment.x) ? 0.3 : 1)
+                }
+                if sums.count > 2 {
+                    RuleMark(y: .value("Average", average))
+                        .foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+            }
+            .chartXScale(domain: xDomain)
+            .dayAxis(ledger.window)
+            .tokenAxis()
+            .chartOverlay { proxy in
+                DayHoverLayer(proxy: proxy, window: ledger.window, onTap: { selectedDay = $0 == selectedDay ? nil : $0 }) { key in
+                    tooltip(key, days[key] ?? [])
+                }
+            }
+            .frame(height: 250)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: selectedDay)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(measure.label) per day, \(rangeLabel)")
+            .accessibilityValue(spoken(days, average: average))
+            .accessibilityAdjustableAction { direction in
+                selectedDay = ledger.activeDay(from: selectedDay, by: direction == .increment ? 1 : -1)
+            }
+            ColorLegend(items: order.filter(shown.contains).map { ($0, ledger.colors.color($0)) })
+        }
+        .card()
+    }
+
+    /// What the bars show, in words: the selected day, or the whole range.
+    private func spoken(_ days: [String: [UsageEntry]], average: Int) -> String {
+        if let selectedDay, ledger.window.contains(selectedDay) {
+            let groups = (days[selectedDay] ?? []).grouped(by: dimension, measure: measure)
+            let parts = groups.prefix(5).map { "\($0.item.name) \(Formatting.tokens($0.totals.value(measure)))" }
+            return "\(UsageSection.title(selectedDay)): " + (parts.isEmpty ? "nothing" : parts.joined(separator: ", "))
+        }
+        let totals = days.mapValues { UsageTotals($0).value(measure) }
+        guard let peak = totals.max(by: { $0.value < $1.value }) else { return "No usage" }
+        return "Average \(Formatting.tokens(average)) per active day, most on \(UsageSection.title(peak.key)) with \(Formatting.tokens(peak.value))"
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { $0.move(to: CGPoint(x: 0, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
+        }
+    }
+
+    private func tooltip(_ key: String, _ entries: [UsageEntry]) -> some View {
+        let groups = entries.grouped(by: dimension, measure: measure)
+        return ChartTooltip(
+            title: key == ledger.window.last ? "Today so far" : UsageSection.title(key),
+            total: Formatting.tokens(groups.reduce(0) { $0 + $1.totals.value(measure) }),
+            rows: groups.prefix(5).map { .init(color: ledger.colors.color($0.item), name: $0.item.name, value: Formatting.tokens($0.totals.value(measure))) },
+            more: max(0, groups.count - 5))
+    }
+
+    private var xDomain: ClosedRange<Date> {
+        let start = DayWindow.date(ledger.window.first) ?? Date()
+        let end = DayWindow.date(ledger.window.last).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) } ?? Date()
+        return start...max(start, end)
+    }
+
+    private func isDimmed(_ date: Date) -> Bool {
+        selectedDay.map { ledger.window.contains($0) && $0 != DayWindow.key(date) } ?? false
     }
 }
 

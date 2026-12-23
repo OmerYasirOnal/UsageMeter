@@ -73,6 +73,9 @@ enum CommandLineTool {
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
 
+        // Rate limits take a few KB. A tool that prints endlessly is stopped.
+        for collector in [output, errorOutput] { collector.onOverflow { process.terminate() } }
+
         do { try process.run() } catch {
             output.stop(); errorOutput.stop()
             return .launchFailed(error.localizedDescription)
@@ -98,6 +101,10 @@ enum CommandLineTool {
             output.stop(); errorOutput.stop()
             return .timedOut
         }
+        if output.overflowed || errorOutput.overflowed {
+            output.stop(); errorOutput.stop()
+            return .launchFailed("It printed far more than expected.")
+        }
         return .exited(status: process.terminationStatus, output: output.finish(), errorOutput: errorOutput.finish())
     }
 }
@@ -105,19 +112,37 @@ enum CommandLineTool {
 /// Collects a child's output as it arrives.
 private final class PipeCollector: Sendable {
     let pipe = Pipe()
+    private static let limit = 8 << 20
     private let buffer = OSAllocatedUnfairLock(initialState: Data())
+    private let overflow = OSAllocatedUnfairLock<(happened: Bool, handler: (@Sendable () -> Void)?)>(initialState: (false, nil))
     private let ended = DispatchSemaphore(value: 0)
 
     init() {
-        pipe.fileHandleForReading.readabilityHandler = { [buffer, ended] handle in
+        pipe.fileHandleForReading.readabilityHandler = { [buffer, overflow, ended] handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
                 handle.readabilityHandler = nil
                 ended.signal()
-            } else {
-                buffer.withLock { $0.append(chunk) }
+                return
             }
+            let isFull = buffer.withLock { data in
+                if data.count < Self.limit { data.append(chunk) }
+                return data.count >= Self.limit
+            }
+            // Keep draining, so the tool can't block on a full pipe while it stops.
+            guard isFull else { return }
+            let handler = overflow.withLock { state in
+                defer { state = (true, nil) }
+                return state.handler
+            }
+            handler?()
         }
+    }
+
+    var overflowed: Bool { overflow.withLock { $0.happened } }
+
+    func onOverflow(_ handler: @escaping @Sendable () -> Void) {
+        overflow.withLock { $0.handler = handler }
     }
 
     /// Everything written so far. Waits briefly for end-of-file; a helper the

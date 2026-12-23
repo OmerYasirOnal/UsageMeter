@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import UsageMeterKit
+@testable import UsageMeterDirect
 
 private func temporaryDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory
@@ -36,18 +37,17 @@ private func claudeLine(_ id: String, at timestamp: String, output: Int, model: 
         try write([claudeLine("sub", at: "2026-06-30T10:01:00Z", output: 40)],
                   to: root.appendingPathComponent("p/s1/subagents/agent.jsonl"))
 
-        let source = LocalClaudeCodeSource(store: UsageStore(directory: store), pricing: .defaults, calendar: utcCalendar())
+        let source = LocalClaudeCodeSource(store: UsageStore(directory: store), calendar: utcCalendar())
         let stats = source.refresh(roots: [root], now: TestTime.date("2026-06-30T10:05:00Z"))
         #expect(stats.total.outputTokens == 140)
         #expect(stats.sessionCount == 1)
-        #expect(stats.byProject.first?.sessionCount == 1)
     }
 
     @Test func activeBlockEndsOnTheClockWithoutFileChanges() throws {
         let root = try temporaryDirectory(), store = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: store) }
         try write([claudeLine("a", at: "2026-06-30T10:10:00Z", output: 1)], to: root.appendingPathComponent("p/s.jsonl"))
-        let source = LocalClaudeCodeSource(store: UsageStore(directory: store), pricing: .defaults, calendar: utcCalendar())
+        let source = LocalClaudeCodeSource(store: UsageStore(directory: store), calendar: utcCalendar())
 
         #expect(source.refresh(roots: [root], now: TestTime.date("2026-06-30T10:20:00Z")).activeBlock != nil)
         #expect(source.refresh(roots: [root], now: TestTime.date("2026-06-30T16:00:00Z")).activeBlock == nil)
@@ -61,7 +61,7 @@ private func claudeLine(_ id: String, at timestamp: String, output: Int, model: 
         try write([claudeLine("a", at: "2026-06-30T10:00:00Z", output: 1)], to: file)
         try write([claudeLine("b", at: "2026-06-30T10:00:00Z", output: 2)], to: root.appendingPathComponent("p/b.jsonl"))
         let store = UsageStore(directory: directory)
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults, calendar: utcCalendar())
+        let source = LocalClaudeCodeSource(store: store, calendar: utcCalendar())
         let now = TestTime.date("2026-06-30T11:00:00Z")
         _ = source.refresh(roots: [root], now: now)
 
@@ -78,19 +78,20 @@ private func claudeLine(_ id: String, at timestamp: String, output: Int, model: 
         try Data("x".utf8).write(to: blocked)
         let file = root.appendingPathComponent("p/a.jsonl")
         try write([claudeLine("a", at: "2026-06-30T10:00:00Z", output: 1)], to: file)
-        let source = LocalClaudeCodeSource(store: UsageStore(directory: blocked), pricing: .defaults, calendar: utcCalendar())
+        let source = LocalClaudeCodeSource(store: UsageStore(directory: blocked), calendar: utcCalendar())
         let now = TestTime.date("2026-06-30T11:00:00Z")
         #expect(source.refresh(roots: [root], now: now).total.outputTokens == 1)
         try append(claudeLine("b", at: "2026-06-30T10:30:00Z", output: 2), to: file)
         #expect(source.refresh(roots: [root], now: now).total.outputTokens == 3)
     }
 
-    @Test func dailyExactModelBucketsAddUpToTheTotal() throws {
-        let stats = DailyAggregator(calculator: CostCalculator(pricing: .defaults), calendar: utcCalendar()).aggregate(
+    @Test func dailyBucketsUseOneIDPerModel() throws {
+        let stats = DailyAggregator(calendar: utcCalendar()).aggregate(
             records: [makeRecord(id: "1", model: "claude-opus-4-8", at: "2026-06-29T10:00:00Z", output: 5),
                       makeRecord(id: "2", model: "claude-opus-4-8-20260101", at: "2026-06-30T10:00:00Z", output: 7)],
-            now: TestTime.date("2026-06-30T12:00:00Z"), sessionCountByProject: [:], totalSessions: 1)
-        #expect(stats.dailyByExactModel.map(\.usage.outputTokens) == [5, 7])
+            now: TestTime.date("2026-06-30T12:00:00Z"), totalSessions: 1)
+        #expect(stats.dailyByFolder.map(\.usage.outputTokens) == [5, 7])
+        #expect(Set(stats.dailyByFolder.map(\.modelID)) == ["claude-opus-4-8"])
     }
 }
 
@@ -122,7 +123,7 @@ private func turn(_ model: String, at timestamp: String = "2026-12-22T10:00:00Z"
         let stats = try #require(tracker(cache).refresh(codexDirectory: codex, now: now))
         #expect(stats.recordCount == 2)
         #expect(stats.total.totalTokens == 1500)   // input + output, nothing counted twice
-        let astra = try #require(stats.byExactModel.first { $0.modelID == "gpt-6.3-astra" })
+        let astra = try #require(stats.dailyByFolder.first { $0.modelID == "gpt-6.3-astra" })
         #expect(astra.usage == TokenUsage(inputTokens: 100, cacheCreationTokens: 100, cacheReadTokens: 600, outputTokens: 200))
     }
 
@@ -137,7 +138,7 @@ private func turn(_ model: String, at timestamp: String = "2026-12-22T10:00:00Z"
         try append(tokenCount(at: "2026-12-22T10:02:00Z", total: 15, input: 4, output: 1), to: file)
         let resumed = try #require(tracker(cache).refresh(codexDirectory: codex, now: now))
         #expect(resumed.total.totalTokens == 15)
-        #expect(resumed.byExactModel.map(\.modelID) == ["gpt-6"])
+        #expect(resumed.dailyByFolder.map(\.modelID) == ["gpt-6"])
 
         // Codex compresses it; another session was compressed before we ever saw it.
         try FileManager.default.moveItem(at: file, to: codex.appendingPathComponent("sessions/rollout-a.jsonl.zst"))
@@ -207,7 +208,6 @@ private final class TestClock: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: directory) }
         let clock = TestClock(start)
         let client = LocalClaudeLimitsClient(claudeDirectory: { directory }, clock: { clock.now })
-        #expect(await client.isAuthenticated == false)
         #expect(try await client.currentUsage() == nil)
 
         try save(80, resetsIn: 3600, to: directory, modified: start.addingTimeInterval(-900), name: ".statusline-limits.json")
@@ -248,7 +248,6 @@ private final class TestClock: @unchecked Sendable {
 @Suite struct EngineSourceSelectionTests {
     private struct FixedAccount: AccountUsageClient {
         let usage: AccountUsage
-        var isAuthenticated: Bool { get async { true } }
         func currentUsage() async throws -> AccountUsage? { usage }
     }
 

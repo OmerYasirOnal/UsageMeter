@@ -7,12 +7,11 @@ struct UsageMeterApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        // The menu-bar item (Source B/C live here in M1; account % arrives in M2).
         MenuBarExtra {
             MenuBarContentView()
                 .environmentObject(model)
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel(model: model, appDelegate: appDelegate)
         }
         .menuBarExtraStyle(.window)
 
@@ -27,6 +26,12 @@ struct UsageMeterApp: App {
                 .environmentObject(model)
         }
         .defaultSize(width: 1200, height: 800)
+        .commands {
+            CommandGroup(replacing: .help) {
+                Link("UsageMeter Help", destination: AppLinks.support)
+                Link("Privacy Policy", destination: AppLinks.privacy)
+            }
+        }
 
         // One-time welcome (first launch only) — a menu-bar-only app is
         // otherwise invisible the first time it opens. See WelcomeGate.

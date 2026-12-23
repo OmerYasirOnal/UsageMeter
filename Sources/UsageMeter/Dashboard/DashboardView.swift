@@ -13,7 +13,7 @@ struct DashboardView: View {
 
     var body: some View {
         // Leaves a provider filter behind when that provider is hidden.
-        let ledger = LedgerView(model.snapshot, state, visible: historyProviders)
+        let ledger = state.ledger(model.snapshot.ledger, visible: historyProviders)
         HStack(spacing: 0) {
             sidebar.frame(width: 190).background(.bar)
             Divider()
@@ -54,22 +54,16 @@ struct DashboardView: View {
                 switch state.section {
                 case .heatmap: HeatmapSection(ledger: ledger, state: state)
                 case .compare: CompareSection(ledger: ledger, state: state)
-                default: UsageSection(ledger: ledger, state: state, insights: insights)
+                default: UsageSection(ledger: ledger, state: state, visible: historyProviders)
                 }
                 partialCodexNote
             }
         case .live: LiveSection(colors: ledger.colors, state: state)
-        case .insights: InsightsSection(insights: insights, state: state)
+        case .insights: InsightsSection(state: state, visible: historyProviders)
         case .limits: LimitsSection()
         case .setup: SetupSection()
         case .team: TeamCard()
         }
-    }
-
-    private var insights: [OptimizationInsight] {
-        OptimizationAdvisor.analyze(snapshot: model.snapshot,
-                                    entries: model.snapshot.ledger.filter { historyProviders.contains($0.provider) },
-                                    live: model.live, configAudit: model.configAudit)
     }
 
     // MARK: - Sidebar
@@ -102,16 +96,20 @@ struct DashboardView: View {
             .padding(.horizontal, 10)
 
             Spacer()
-            Divider().padding(.horizontal, 12)
-            Button { state.section = .limits } label: {
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel(text: "Highest limit")
-                    ForEach(model.visibleProviders) { limitRow($0) }
+            // A folder that isn't open yet has no limit to report.
+            let limited = model.limitProviders.filter { model.state(of: $0) != .needsFolderAccess }
+            if !limited.isEmpty {
+                Divider().padding(.horizontal, 12)
+                Button { state.section = .limits } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionLabel(text: "Highest limit")
+                        ForEach(limited) { limitRow($0) }
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14).padding(.bottom, 16)
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 14).padding(.bottom, 16)
         }
     }
 
@@ -160,7 +158,7 @@ struct DashboardView: View {
                 Label("Export", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
             }
             .menuStyle(.borderlessButton).fixedSize().help("Export")
-            Button { Task { await model.refresh() } } label: {
+            Button { Task { await model.refreshNow() } } label: {
                 Label("Refresh now", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless).disabled(model.isRefreshing).help("Refresh now")
@@ -182,9 +180,9 @@ struct DashboardView: View {
         } else {
             EmptyCard(icon: "chart.bar.xaxis", title: "Nothing logged in this period",
                       text: "Usage appears here as you work with Claude Code\(model.isVisible(.chatgpt) ? " or Codex" : "").")
-            ForEach(historyProviders.filter { model.state(of: $0) == .needsFolderAccess }) {
-                ProviderSetupView(provider: $0).card()
-            }
+            #if APPSTORE
+            ForEach(model.ungrantedProviders) { ProviderSetupView(provider: $0).card() }
+            #endif
         }
     }
 

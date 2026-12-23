@@ -6,10 +6,9 @@ import Foundation
     @Test func decodesOperationalSummary() throws {
         let status = try StatusDecoder.decodeSummary(Fixture.data("status_operational", "json"))
         #expect(status.indicator == .none)
-        #expect(status.indicator.isOperational)
+        #expect(status.indicator == .none)
         #expect(status.description == "All Systems Operational")
         #expect(status.incidents.isEmpty)
-        #expect(status.hasActiveIssues == false)
     }
 
     @Test func decodesDegradedSummaryWithIncidents() throws {
@@ -21,7 +20,6 @@ import Foundation
         #expect(status.incidents.first?.impact == "major")
         #expect(status.incidents.first?.shortlink == "https://stspg.io/abc123")
         #expect(status.scheduledMaintenances.count == 1)
-        #expect(status.hasActiveIssues)
     }
 
     @Test func unknownIndicatorFallsBackGracefully() {

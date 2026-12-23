@@ -34,16 +34,13 @@ public struct SkillDirectorySummary: Codable, Sendable, Equatable, Identifiable 
 public struct ConfigAuditReport: Codable, Sendable, Equatable {
     public let mcpServers: [DiscoveredMCPServer]
     public let skillDirectories: [SkillDirectorySummary]
-    public let scannedAt: Date
 
     public init(
         mcpServers: [DiscoveredMCPServer] = [],
-        skillDirectories: [SkillDirectorySummary] = [],
-        scannedAt: Date = Date()
+        skillDirectories: [SkillDirectorySummary] = []
     ) {
         self.mcpServers = mcpServers
         self.skillDirectories = skillDirectories
-        self.scannedAt = scannedAt
     }
 
     public var totalMCPCount: Int { mcpServers.count }
@@ -133,8 +130,7 @@ public enum ConfigAuditScanner {
         mcps.sort { ($0.source.rawValue, $0.name.lowercased()) < ($1.source.rawValue, $1.name.lowercased()) }
         return ConfigAuditReport(
             mcpServers: mcps,
-            skillDirectories: skillSummaries,
-            scannedAt: now
+            skillDirectories: skillSummaries
         )
     }
 

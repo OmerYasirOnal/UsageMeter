@@ -6,10 +6,10 @@ import Foundation
     func makeStats() -> ClaudeCodeStats {
         var stats = ClaudeCodeStats()
         stats.byDay = [
-            DailyUsage(day: "2026-06-30", usage: TokenUsage(outputTokens: 300), estimatedCost: 3.0),
-            DailyUsage(day: "2026-06-28", usage: TokenUsage(outputTokens: 100), estimatedCost: 1.0),
-            DailyUsage(day: "2026-06-29", usage: .zero, estimatedCost: nil),
-            DailyUsage(day: "2026-06-10", usage: TokenUsage(outputTokens: 50), estimatedCost: 0.5),
+            DailyUsage(day: "2026-06-30", usage: TokenUsage(outputTokens: 300)),
+            DailyUsage(day: "2026-06-28", usage: TokenUsage(outputTokens: 100)),
+            DailyUsage(day: "2026-06-29", usage: .zero),
+            DailyUsage(day: "2026-06-10", usage: TokenUsage(outputTokens: 50)),
         ]
         return stats
     }
@@ -32,24 +32,12 @@ import Foundation
         #expect(all.count == 4)
     }
 
-    @Test func insightsComputeAveragesPeakAndActiveDays() {
+    @Test func theAverageCountsOnlyActiveDays() {
         let points = DashboardMetrics.dailyPoints(from: makeStats(), calendar: utcCalendar())
         let now = TestTime.date("2026-06-30T12:00:00Z")
         let last7 = DashboardMetrics.filtered(points, range: .days7, now: now, calendar: utcCalendar())
-        let insights = DashboardMetrics.insights(last7)
-        #expect(insights.totalTokens == 400)            // 100 + 0 + 300
-        #expect(insights.activeDays == 2)               // the zero day excluded
-        #expect(insights.averageDailyTokens == 200)     // 400 / 2 active days
-        #expect(insights.peak?.day == "2026-06-30")
-        #expect(insights.totalCost == 4.0)
-    }
-
-    @Test func insightsEmptyWhenNoUsage() {
-        let insights = DashboardMetrics.insights([])
-        #expect(insights.totalTokens == 0)
-        #expect(insights.activeDays == 0)
-        #expect(insights.peak == nil)
-        #expect(insights.totalCost == nil)
+        #expect(DashboardMetrics.averageDailyTokens(last7) == 200)   // 100 and 300; the empty day is left out
+        #expect(DashboardMetrics.averageDailyTokens([]) == 0)
     }
 
     private func point(_ day: String, _ tokens: Int) -> DailyPoint {
@@ -58,31 +46,7 @@ import Foundation
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = utcCalendar().timeZone
         formatter.dateFormat = "yyyy-MM-dd"
-        return DailyPoint(day: day, date: formatter.date(from: day)!, tokens: tokens, cost: nil)
-    }
-
-    // MARK: - Per-day per-model (range-scoped "By model")
-
-    @Test func aggregatorEmitsDailyByModel() {
-        let calendar = utcCalendar()
-        let aggregator = DailyAggregator(
-            calculator: CostCalculator(pricing: Pricing.loadBundled()), calendar: calendar)
-        let t1 = TestTime.date("2026-06-29T10:00:00Z")
-        let t2 = TestTime.date("2026-06-30T10:00:00Z")
-        let records = [
-            UsageRecord(id: "a", model: "claude-opus-4-8", timestamp: t1,
-                        usage: TokenUsage(outputTokens: 100), projectID: "p"),
-            UsageRecord(id: "b", model: "claude-sonnet-5", timestamp: t2,
-                        usage: TokenUsage(outputTokens: 50), projectID: "p"),
-            UsageRecord(id: "c", model: "claude-opus-4-8", timestamp: t2,
-                        usage: TokenUsage(outputTokens: 25), projectID: "p"),
-        ]
-        let stats = aggregator.aggregate(records: records, now: t2)
-        let daily = stats.dailyByModel
-        #expect(daily.count == 3) // (29,opus) (30,sonnet) (30,opus)
-        let opus30 = daily.first { $0.day == "2026-06-30" && $0.family == .opus }
-        #expect(opus30?.usage.totalTokens == 25)
-        #expect(opus30?.estimatedCost != nil)
+        return DailyPoint(day: day, date: formatter.date(from: day)!, tokens: tokens)
     }
 
     // MARK: - Week over week

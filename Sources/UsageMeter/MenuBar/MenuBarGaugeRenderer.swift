@@ -11,8 +11,8 @@ import UsageMeterKit
 /// being recolored monochrome by the menu-bar tint.
 ///
 /// A live SwiftUI `Canvas` does NOT render inside a `MenuBarExtra` label —
-/// AppKit snapshots the label and `Canvas` draws blank (documented in
-/// docs/STATUS.md). That's why this is pre-rendered to an `NSImage`.
+/// AppKit snapshots the label and `Canvas` draws blank.
+/// That's why this is pre-rendered to an `NSImage`.
 enum MenuBarGaugeRenderer {
     struct Segment {
         /// 0...1 fill fraction, or `nil` when this provider has no data (empty track).

@@ -55,18 +55,9 @@ enum Theme {
     /// Status-page "maintenance" state (slate blue, distinct from ok/warning).
     static let maintenance = Color(light: 0x3B6EA8, dark: 0x7FB0E8)
 
-    /// Quota bar/track fill that escalates as a limit nears (CVD-safe ramp).
-    static func usageColor(_ percent: Double) -> Color {
-        switch percent {
-        case 90...: return danger
-        case 75..<90: return warning
-        default: return accent
-        }
-    }
-
     /// The menu-bar gauge fill: the plum/fuchsia gauge-brand purple normally,
-    /// escalating to amber/red as the session limit nears. Mirrors `usageColor`
-    /// but is keyed to `data` (the gauge brand mark) rather than the interactive
+    /// escalating to amber/red as the session limit nears. It is
+    /// keyed to `data` (the gauge brand mark) rather than the interactive
     /// `accent` — the filling ring *is* data, not a control.
     static func gaugeFillColor(_ percent: Double) -> Color {
         switch percent {

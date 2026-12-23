@@ -131,7 +131,6 @@ public enum OptimizationAdvisor {
     ) -> OptimizationInsight? {
         guard let forecast = DayEndForecast.compute(
             tokensToday: stats.today.totalTokens,
-            costToday: stats.todayEstimatedCost,
             now: now,
             calendar: calendar,
             profile: stats.intradayProfile
@@ -139,7 +138,7 @@ public enum OptimizationAdvisor {
 
         let allPoints = DashboardMetrics.dailyPoints(from: stats, calendar: calendar)
         let recent = DashboardMetrics.filtered(allPoints, range: .days30)
-        let avg = DashboardMetrics.insights(recent).averageDailyTokens
+        let avg = DashboardMetrics.averageDailyTokens(recent)
         guard avg > 0 else { return nil }
 
         let ratio = Double(forecast.projectedTokens) / Double(avg)

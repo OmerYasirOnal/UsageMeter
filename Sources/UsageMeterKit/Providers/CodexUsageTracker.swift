@@ -80,7 +80,8 @@ public final class CodexUsageTracker: @unchecked Sendable {
             let stamp = FileStamp(modifiedAt: file.modifiedAt, size: file.size)
             if let previous, previous.stamp.size == stamp.size,
                abs(previous.stamp.modifiedAt.timeIntervalSince(stamp.modifiedAt)) < 1 { continue }
-            next.sessions[id] = parse(file.url, stamp: stamp, resuming: previous)
+            // Unreadable right now: keep what is known and try again next time.
+            if let state = parse(file.url, stamp: stamp, resuming: previous) { next.sessions[id] = state }
         }
 
         if next != loaded { save(next) }
@@ -97,9 +98,9 @@ public final class CodexUsageTracker: @unchecked Sendable {
 
     /// `onUsage` also reports each new reading with its time and model.
     func parse(_ url: URL, stamp: FileStamp, resuming previous: SessionState?,
-               onUsage: (Date, String, TokenUsage) -> Void = { _, _, _ in }) -> SessionState {
+               onUsage: (Date, String, TokenUsage) -> Void = { _, _, _ in }) -> SessionState? {
         var state: SessionState
-        if let previous, stamp.size > previous.stamp.size {
+        if let previous, stamp.size > previous.stamp.size, JSONLines.canResume(url, at: previous.parsedBytes) {
             state = previous
         } else {
             state = SessionState(stamp: stamp)
@@ -111,10 +112,10 @@ public final class CodexUsageTracker: @unchecked Sendable {
             accumulator.add(day: bucket.day, modelID: bucket.modelID, usage: bucket.usage, count: bucket.recordCount)
         }
         let timestamps = TimestampParser()
-        let progress = JSONLines.scan(
+        guard let progress = JSONLines.scan(
             url, fromByteOffset: state.parsedBytes, lineIndexBase: state.parsedLines,
-            containingAny: ["\"turn_context\"", "\"token_count\"", "\"session_meta\""]
-        ) { line, _, isTerminated in
+            containingAny: ["\"turn_context\"", "\"token_count\"", "\"session_meta\""],
+            body: { line, _, isTerminated in
             // An unterminated line is re-read once complete; counting it now
             // would count it twice.
             guard isTerminated,
@@ -124,12 +125,12 @@ public final class CodexUsageTracker: @unchecked Sendable {
 
             switch object["type"] as? String {
             case "session_meta":
-                if state.folder.isEmpty { state.folder = payload["cwd"] as? String ?? "" }
+                if state.folder.isEmpty { state.folder = Untrusted.text(payload["cwd"] as? String ?? "", max: Untrusted.maxPathLength) }
                 if state.startedAt == nil {
                     state.startedAt = timestamps.date(from: payload["timestamp"] as? String) ?? timestamp
                 }
             case "turn_context":
-                if let model = payload["model"] as? String, !model.isEmpty { state.currentModel = model }
+                if let model = payload["model"] as? String, !model.isEmpty { state.currentModel = Untrusted.text(model) }
             case "event_msg" where payload["type"] as? String == "token_count":
                 guard let info = payload["info"] as? [String: Any], let timestamp else { return }
                 if let total = Self.int((info["total_token_usage"] as? [String: Any])?["total_tokens"]) {
@@ -147,9 +148,9 @@ public final class CodexUsageTracker: @unchecked Sendable {
             default:
                 break
             }
-        }
-        state.parsedBytes = progress?.consumedBytes ?? state.parsedBytes
-        state.parsedLines = progress?.consumedLines ?? state.parsedLines
+        }) else { return nil }
+        state.parsedBytes = progress.consumedBytes
+        state.parsedLines = progress.consumedLines
         state.buckets = accumulator.buckets
         return state
     }
@@ -167,7 +168,7 @@ public final class CodexUsageTracker: @unchecked Sendable {
                           outputTokens: int(dict["output_tokens"]) ?? 0)
     }
 
-    private static func int(_ value: Any?) -> Int? { (value as? NSNumber)?.intValue }
+    private static func int(_ value: Any?) -> Int? { Untrusted.tokens(value) }
 
     private func day(_ date: Date) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -179,33 +180,22 @@ public final class CodexUsageTracker: @unchecked Sendable {
     private func summarize(_ cache: Cache, unreadable: Int, now: Date) -> ProviderLocalStats {
         var total = TokenUsage.zero
         var records = 0
-        var byDay: [String: TokenUsage] = [:]
-        var byModel: [String: (usage: TokenUsage, count: Int)] = [:]
-        var daily = DayExactModelAccumulator()
+        var today = TokenUsage.zero
+        let todayKey = day(now)
         var folders = DayFolderAccumulator()
         for (session, bucket) in cache.sessions.values.flatMap({ s in s.buckets.map { (s, $0) } }) {
             folders.add(day: bucket.day, folder: session.folder, modelID: bucket.modelID,
                         usage: bucket.usage, responses: bucket.recordCount)
             total += bucket.usage
             records += bucket.recordCount
-            byDay[bucket.day, default: .zero] += bucket.usage
-            byModel[bucket.modelID, default: (.zero, 0)].usage += bucket.usage
-            byModel[bucket.modelID, default: (.zero, 0)].count += bucket.recordCount
-            daily.add(day: bucket.day, modelID: bucket.modelID, usage: bucket.usage, count: bucket.recordCount)
+            if bucket.day == todayKey { today += bucket.usage }
         }
         return ProviderLocalStats(
             provider: .chatgpt,
             total: total,
-            today: byDay[day(now)] ?? .zero,
-            byDay: byDay.map { DailyUsage(day: $0.key, usage: $0.value, estimatedCost: nil) }
-                .sorted { $0.day < $1.day },
-            byExactModel: byModel.map { id, value in
-                ExactModelUsage(provider: .chatgpt, modelID: id, displayName: ModelDisplayName.format(id),
-                                usage: value.usage, recordCount: value.count)
-            }.sorted { $0.usage.totalTokens > $1.usage.totalTokens },
+            today: today,
             sessionCount: cache.sessions.count,
             recordCount: records,
-            dailyByExactModel: daily.buckets,
             unreadableSessionCount: unreadable,
             dailyByFolder: folders.buckets
         )

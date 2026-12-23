@@ -12,6 +12,7 @@ import UsageMeterKit
 /// menu-bar tint — instead of drawing it live.
 struct MenuBarLabel: View {
     @ObservedObject var model: AppModel
+    let appDelegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     @State private var didAutoOpen = false
 
@@ -39,6 +40,7 @@ struct MenuBarLabel: View {
             // appearance in case a forced Light/Dark theme was applied at
             // launch, before the window was created.
             model.pinStatusBarAppearance()
+            appDelegate.openDashboard = { openWindow(id: AppWindowID.dashboard) }
             // Self-test / screenshot hooks: open a window on launch when requested.
             if !didAutoOpen, ProcessInfo.processInfo.environment["USAGEMETER_OPEN_DASHBOARD"] == "1" {
                 didAutoOpen = true

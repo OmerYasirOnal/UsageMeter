@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageMeterKit
+@testable import UsageMeterDirect
 
 @Suite struct StatusLineBridgeTests {
     private func makeDir(settings: String? = nil) throws -> URL {
@@ -117,5 +118,18 @@ import Testing
         try Data(theirs.utf8).write(to: dir.appendingPathComponent("settings.json"))
         try bridge.uninstall()
         #expect(try settings(dir) == theirs)
+    }
+
+    @Test func copiesAreReadableByTheUserOnlyAndRemovedOnUninstall() throws {
+        let dir = try makeDir(settings: #"{"statusLine":{"type":"command","command":"echo secret"},"env":{"KEY":"x"}}"#)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let bridge = StatusLineBridge(claudeDirectory: dir)
+        try bridge.install()
+        for name in [StatusLineBridge.originalName, StatusLineBridge.backupName] {
+            let attributes = try FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(name).path)
+            #expect(attributes[.posixPermissions] as? Int == 0o600)
+        }
+        try bridge.uninstall()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["settings.json"])
     }
 }

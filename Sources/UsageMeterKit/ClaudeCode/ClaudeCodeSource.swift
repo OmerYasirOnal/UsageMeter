@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Source B behind a protocol — mirroring `StatusClient` (C) and
 /// `AccountUsageClient` (A) so all three sources are decoupled and mockable.
@@ -13,40 +14,40 @@ public protocol ClaudeCodeSource: Sendable {
     var lastUpdated: Date? { get }
 }
 
-/// Low-memory implementation: between refreshes only file stamps and the
-/// aggregated `ClaudeCodeStats` stay in RAM. The record cache is loaded only
-/// when files changed or the day rolled over, then released.
+/// The records stay in memory in a compact form (about 100 bytes each), so a refresh
+/// reads only what the logs gained and never decodes the cache file again.
 ///
 /// `@unchecked Sendable`: mutable state is serialized by the owning actor.
 public final class LocalClaudeCodeSource: ClaudeCodeSource, @unchecked Sendable {
     private let store: UsageStore
     private let scanner: ProjectScanner
     private let parser: JSONLParser
-    private let calculator: CostCalculator
     private let calendar: Calendar
 
-    private var stamps: [String: FileStamp]?
+    private var cache: CacheData?
+    private var stamps: [String: FileStamp] = [:]
     private var lastStats: ClaudeCodeStats?
     private var lastAggregatedDayKey: String?
     private var lastUpdatedDate: Date?
-    /// Set only while the cache can't be written (disk full, no permission):
-    /// without it every tick would start over from an empty or outdated file.
-    private var unsavedCache: CacheData?
+    /// The file is rewritten as a whole, so during active work only every
+    /// `saveInterval`. A lost write is harmless: the next launch reads on from the
+    /// stored offsets.
+    private var isSaved = true
+    private var savedAt: Date?
+    static let saveInterval: TimeInterval = 10 * 60
 
     public init(
         store: UsageStore = UsageStore(),
-        pricing: Pricing = .loadFromMainBundle(),
         calendar: Calendar = .autoupdatingCurrent
     ) {
         self.store = store
         self.scanner = ProjectScanner()
         self.parser = JSONLParser()
         self.calendar = calendar
-        self.calculator = CostCalculator(pricing: pricing)
     }
 
     public var lastUpdated: Date? {
-        if stamps == nil { _ = loadFromDisk(now: Date()) }
+        if cache == nil { _ = loadFromDisk(now: Date()) }
         return lastUpdatedDate
     }
 
@@ -58,8 +59,8 @@ public final class LocalClaudeCodeSource: ClaudeCodeSource, @unchecked Sendable 
     }
 
     public func refresh(roots: [URL], now: Date) -> ClaudeCodeStats {
-        if stamps == nil { _ = loadFromDisk(now: now) }
-        let known = stamps ?? [:]
+        if cache == nil { _ = loadFromDisk(now: now) }
+        let known = stamps
         let diff = scanner.diff(roots: roots, against: known)
 
         // Wipe guard: if roots are temporarily unreachable while we have cached
@@ -72,22 +73,25 @@ public final class LocalClaudeCodeSource: ClaudeCodeSource, @unchecked Sendable 
         if diff.changed.isEmpty, diff.removedPaths.isEmpty,
            let stats = lastStats, lastAggregatedDayKey == dayKey(for: now) {
             lastUpdatedDate = now
+            if !isSaved { save(now: now) }   // idle
             return Self.droppingExpiredBlock(stats, now: now)
         }
 
-        return autoreleasepool { rebuild(roots: roots, now: now) }
+        return autoreleasepool { rebuild(diff, roots: roots, now: now) }
     }
 
-    private func rebuild(roots: [URL], now: Date) -> ClaudeCodeStats {
-        var cache = unsavedCache ?? store.load()
-        // Diff against the cache actually loaded, not the stamps in RAM: if the
-        // file was deleted or replaced underneath us, its records are gone too.
-        var diff = scanner.diff(roots: roots, against: cache.stamps)
-        if !diff.removedPaths.isEmpty {
-            // Records are deduped globally, so a removed file may have owned
-            // records whose copies live in surviving files: start over.
-            cache.files.removeAll()
-            diff = scanner.diff(roots: roots, against: [:])
+    private func rebuild(_ found: ScanDiff, roots: [URL], now: Date) -> ClaudeCodeStats {
+        var cache = cache ?? .empty
+        self.cache = nil   // changed in place instead of copied
+        var diff = found
+        // A file that is gone or was rewritten may have owned responses that other
+        // files repeat. Those files are read again; the rest stays.
+        let rewritten = diff.changed.filter { ($0.size, 0) < (cache.files[$0.path]?.stamp.size ?? 0, 0) }.map(\.path)
+        if !diff.removedPaths.isEmpty || !rewritten.isEmpty {
+            let gone = Set(diff.removedPaths + rewritten)
+            isSaved = false
+            cache.files = cache.files.filter { !gone.contains($0.key) && !$0.value.hasCopies }
+            diff = scanner.diff(roots: roots, against: cache.stamps)
         }
 
         cache.lastUpdated = now
@@ -96,45 +100,43 @@ public final class LocalClaudeCodeSource: ClaudeCodeSource, @unchecked Sendable 
         }
 
         let changedPaths = Set(diff.changed.map(\.path))
-        var ownedIDs = Set<String>()
+        var ownedIDs = Set<ResponseID>()
         for (path, cached) in cache.files where !changedPaths.contains(path) {
             for record in cached.records { ownedIDs.insert(record.id) }
         }
 
         // Sorted-path order → deterministic duplicate ownership.
-        for file in diff.changed.sorted(by: { $0.path < $1.path }) {
-            let previous = cache.files[file.path]
-            var kept: [UsageRecord] = []
-            let parsed: IncrementalParseResult
-            if let previous, previous.parsedBytes > 0, file.size > previous.stamp.size {
-                // Append-only fast path: session logs only grow.
-                parsed = parser.parseIncremental(
-                    fileAt: file.url, projectID: file.projectID,
-                    fromByteOffset: previous.parsedBytes, lineIndexBase: previous.parsedLines)
-                kept = previous.records
-            } else {
-                parsed = parser.parseIncremental(fileAt: file.url, projectID: file.projectID)
+        let files = diff.changed.sorted { $0.path < $1.path }
+        for (file, (previous, parsed)) in zip(files, parse(files, known: cache.files)) {
+            guard parsed.isComplete else {
+                // Not readable right now: keep what is known and try again next time.
+                for record in cache.files[file.path]?.records ?? [] { ownedIDs.insert(record.id) }
+                continue
             }
+            let own = ((previous?.records ?? []) + parsed.records).uniqued()
+            let kept = own.filter { !ownedIDs.contains($0.id) }
             for record in kept { ownedIDs.insert(record.id) }
-            for record in parsed.records where ownedIDs.insert(record.id).inserted {
-                kept.append(record)
-            }
             cache.files[file.path] = CachedFile(
                 stamp: FileStamp(modifiedAt: file.modifiedAt, size: file.size),
                 projectID: file.projectID,
                 records: kept,
                 parsedBytes: parsed.parsedBytes,
-                parsedLines: parsed.parsedLines
+                parsedLines: parsed.parsedLines,
+                hasCopies: kept.count < own.count || previous?.hasCopies == true
             )
         }
 
-        unsavedCache = store.save(cache) ? nil : cache
-        return captureSummary(from: cache, now: now)
+        let stats = captureSummary(from: cache, now: now)
+        isSaved = false
+        if savedAt.map({ now.timeIntervalSince($0) >= Self.saveInterval }) ?? true { save(now: now) }
+        return stats
     }
 
     public func reset() {
         store.clear()
-        unsavedCache = nil
+        isSaved = true
+        savedAt = nil
+        cache = .empty
         stamps = [:]
         lastStats = .empty
         lastAggregatedDayKey = nil
@@ -142,6 +144,39 @@ public final class LocalClaudeCodeSource: ClaudeCodeSource, @unchecked Sendable 
     }
 
     // MARK: - Private
+
+    /// Reads what each file gained since `known`, several files at a time: the first
+    /// scan of a long history is gigabytes.
+    private func parse(_ files: [ScannedFile],
+                       known: [String: CachedFile]) -> [(previous: CachedFile?, parsed: IncrementalParseResult)] {
+        let results = OSAllocatedUnfairLock<[Int: (CachedFile?, IncrementalParseResult)]>(initialState: [:])
+        let next = OSAllocatedUnfairLock(initialState: 0)
+        let workers = min(files.count, max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)))
+        DispatchQueue.concurrentPerform(iterations: workers) { [parser] _ in
+            while true {
+                let index = next.withLock { value in defer { value += 1 }; return value }
+                guard index < files.count else { return }
+                let file = files[index]
+                let previous = known[file.path].flatMap { cached in
+                    cached.parsedBytes > 0 && JSONLines.canResume(file.url, at: cached.parsedBytes) ? cached : nil
+                }
+                // Session logs only grow: resume after the last complete line.
+                let parsed = autoreleasepool {
+                    parser.parseIncremental(fileAt: file.url, projectID: file.projectID,
+                                            fromByteOffset: previous?.parsedBytes ?? 0,
+                                            lineIndexBase: previous?.parsedLines ?? 0)
+                }
+                results.withLock { $0[index] = (previous, parsed) }
+            }
+        }
+        return results.withLock { all in files.indices.map { all[$0]! } }
+    }
+
+    private func save(now: Date) {
+        guard let cache else { return }
+        isSaved = store.save(cache)
+        savedAt = now
+    }
 
     /// The aggregate is reused while no file changes, but a 5-hour block still
     /// ends on the clock.
@@ -153,25 +188,20 @@ public final class LocalClaudeCodeSource: ClaudeCodeSource, @unchecked Sendable 
     }
 
     private func loadFromDisk(now: Date) -> ClaudeCodeStats {
-        autoreleasepool { captureSummary(from: unsavedCache ?? store.load(), now: now) }
+        autoreleasepool { captureSummary(from: cache ?? store.load(), now: now) }
     }
 
     private func captureSummary(from cache: CacheData, now: Date) -> ClaudeCodeStats {
         // Session counts come from the discovered files (so zero-record sessions
         // count too); subagent transcripts belong to their parent session.
-        var sessionCountByProject: [String: Int] = [:]
-        var sessions = 0
-        for (path, cached) in cache.files where !ScannedFile.isSubagentPath(path) {
-            sessionCountByProject[cached.projectID, default: 0] += 1
-            sessions += 1
-        }
+        let sessions = cache.files.keys.count { !ScannedFile.isSubagentPath($0) }
         // Built per pass so a time-zone change is picked up without a relaunch.
-        let stats = DailyAggregator(calculator: calculator, calendar: calendar).aggregate(
-            records: cache.allRecords,
+        let stats = DailyAggregator(calendar: calendar).aggregate(
+            unique: cache.allRecords,
             now: now,
-            sessionCountByProject: sessionCountByProject,
             totalSessions: sessions
         )
+        self.cache = cache
         stamps = cache.stamps
         lastStats = stats
         lastAggregatedDayKey = dayKey(for: now)

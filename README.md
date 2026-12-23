@@ -4,8 +4,14 @@
 
 <h1 align="center">UsageMeter</h1>
 
-A small **native macOS menu-bar app** that shows where your AI coding usage goes,
-and how close you are to your limits. Free, open source, private.
+A free, open-source **macOS menu-bar app** that shows your **Claude Code and Codex token
+usage** by day, project and model, and how close you are to your limits. It reads the logs
+already on your Mac and never keeps your messages.
+
+[Website](https://omeryasironal.github.io/UsageMeter/) ·
+[Download](https://github.com/OmerYasirOnal/UsageMeter/releases/latest) ·
+[Mac App Store](https://apps.apple.com/app/id6786227263) ·
+[Support](https://omeryasironal.github.io/UsageMeter/support.html)
 
 | | Limits | Token history |
 |---|---|---|
@@ -25,7 +31,7 @@ found on your Mac, and you can switch each one on or off.
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="780" alt="UsageMeter dashboard with sample data: limits for three providers, suggestions, token composition">
+  <img src="docs/screenshots/dashboard.png" width="780" alt="UsageMeter dashboard with sample data: tokens per day by project">
 </p>
 
 <p align="center">
@@ -92,7 +98,7 @@ in Settings › Accounts.
 |---|:---:|:---:|
 | Claude Code and Codex token history | ✅ | ✅ after you grant folder access |
 | ChatGPT limits | ✅ | ✅ after you grant folder access |
-| Claude limits | ✅ | only if a status line already saves them |
+| Claude limits | ✅ | not fetched, shown only if a status line already saves them |
 | AGY limits, MCP and skills overview | ✅ | not possible in the sandbox |
 
 ## Requirements
@@ -135,6 +141,17 @@ Full policy: [`PRIVACY.md`](PRIVACY.md).
 
 ## FAQ
 
+**How do I see Claude Code token usage per project?**
+Open the dashboard: Daily Log splits every day's tokens by project or by exact model.
+Worktrees and subfolders count toward their repository.
+
+**How do I see Codex token usage per day and model?**
+In the same view, or choose ChatGPT at the top to see Codex alone.
+
+**Does UsageMeter use any tokens itself?**
+No. It reads files on your Mac and asks the providers' own tools for your limits, which
+needs no model call.
+
 **Does UsageMeter read my conversations?**
 The log files contain them, so the app opens those files, but it picks out only the
 token counts, model name, project, and time, and stores nothing else.
@@ -148,7 +165,7 @@ Codex compresses older sessions into a format macOS can't read by itself. The
 dashboard says how many are missing.
 
 **Why did my all-time total go down?**
-Claude Code deletes old logs by itself. UsageMeter counts what is on your Mac now.
+Claude Code deletes session files after 30 days by default (`cleanupPeriodDays`). UsageMeter counts what is on your Mac now.
 
 **Why doesn't it match `ccusage` exactly?**
 UsageMeter includes subagent work and counts each response once, even when it appears

@@ -1,37 +1,15 @@
 import Foundation
 
 /// One day of Claude Code usage as a chart-ready point.
-public struct DailyPoint: Sendable, Equatable, Identifiable {
+public struct DailyPoint: Sendable, Equatable {
     public let day: String          // "yyyy-MM-dd"
     public let date: Date           // start of that day
     public let tokens: Int
-    public let cost: Double?
 
-    public var id: String { day }
-
-    public init(day: String, date: Date, tokens: Int, cost: Double?) {
+    public init(day: String, date: Date, tokens: Int) {
         self.day = day
         self.date = date
         self.tokens = tokens
-        self.cost = cost
-    }
-}
-
-/// Computed dashboard insights over a set of daily points.
-public struct UsageInsights: Sendable, Equatable {
-    public var totalTokens: Int
-    public var totalCost: Double?
-    public var activeDays: Int
-    public var averageDailyTokens: Int      // averaged over active days
-    public var peak: DailyPoint?
-
-    public init(totalTokens: Int = 0, totalCost: Double? = nil, activeDays: Int = 0,
-                averageDailyTokens: Int = 0, peak: DailyPoint? = nil) {
-        self.totalTokens = totalTokens
-        self.totalCost = totalCost
-        self.activeDays = activeDays
-        self.averageDailyTokens = averageDailyTokens
-        self.peak = peak
     }
 }
 
@@ -68,7 +46,7 @@ public enum DashboardRange: Sendable, Equatable, CaseIterable {
     }
 }
 
-/// Pure transforms from `ClaudeCodeStats` to chart/insight data — testable, no UI.
+/// Pure transforms from `ClaudeCodeStats` to the numbers the insights use: testable, no UI.
 public enum DashboardMetrics {
     /// Convert the aggregator's per-day buckets into dated points (sorted ascending).
     public static func dailyPoints(from stats: ClaudeCodeStats, calendar: Calendar = .current) -> [DailyPoint] {
@@ -81,8 +59,7 @@ public enum DashboardMetrics {
         return stats.byDay
             .compactMap { daily -> DailyPoint? in
                 guard let date = formatter.date(from: daily.day) else { return nil }
-                return DailyPoint(day: daily.day, date: date,
-                                  tokens: daily.usage.totalTokens, cost: daily.estimatedCost)
+                return DailyPoint(day: daily.day, date: date, tokens: daily.usage.totalTokens)
             }
             .sorted { $0.date < $1.date }
     }
@@ -121,19 +98,9 @@ public enum DashboardMetrics {
         return Double(last - previous) / Double(previous)
     }
 
-    public static func insights(_ points: [DailyPoint]) -> UsageInsights {
+    /// Averaged over the days with any usage.
+    public static func averageDailyTokens(_ points: [DailyPoint]) -> Int {
         let active = points.filter { $0.tokens > 0 }
-        let totalTokens = points.reduce(0) { $0 + $1.tokens }
-        let costs = points.compactMap { $0.cost }
-        let totalCost = costs.isEmpty ? nil : costs.reduce(0, +)
-        let avg = active.isEmpty ? 0 : totalTokens / active.count
-        let peak = points.max { $0.tokens < $1.tokens }
-        return UsageInsights(
-            totalTokens: totalTokens,
-            totalCost: totalCost,
-            activeDays: active.count,
-            averageDailyTokens: avg,
-            peak: (peak?.tokens ?? 0) > 0 ? peak : nil
-        )
+        return active.isEmpty ? 0 : active.reduce(0) { $0 + $1.tokens } / active.count
     }
 }

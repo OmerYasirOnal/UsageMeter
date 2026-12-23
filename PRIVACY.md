@@ -8,8 +8,8 @@ developer receives nothing about you. Your usage data stays on your Mac.**
 ## What UsageMeter reads on your Mac
 
 - **Claude Code logs** (`~/.claude/projects`, and Xcode's Claude folder) and **Codex
-  logs** (`~/.codex/sessions`): token counts, model names, timestamps, request IDs,
-  and the project folder. These files also contain your conversations; UsageMeter
+  logs** (`~/.codex/sessions`): token counts, model names, timestamps, request and
+  message IDs, and the project folder. These files also contain your conversations; UsageMeter
   **never keeps or shows message content**.
 - **Limits**: the percentages and reset times that Claude Code, Codex and AGY report
   when UsageMeter asks their own command-line tools (or that they saved in local files).
@@ -30,6 +30,16 @@ Caches with the items above are in `~/Library/Application Support/UsageMeter/`, 
 the app's own container for the App Store build. They include project folder paths,
 which may contain your user name. Delete that folder to remove them. Older versions
 stored a claude.ai sign-in; version 1.4 erases it the first time it runs.
+
+## Taking back access
+
+In the Mac App Store build, **Settings › Data › Remove** closes a folder and deletes what was
+read from it. Deleting the caches above removes everything UsageMeter has kept.
+
+## Version 1.3 and earlier
+
+These versions could sign in to claude.ai in a window of their own and kept that session on your
+Mac to read your limits from Anthropic. Version 1.4 has no such sign-in.
 
 ## Network access
 

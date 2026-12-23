@@ -17,7 +17,6 @@ import Foundation
         let r2 = try #require(parser.parse(data: Data(nested.utf8), projectID: "p").first)
         #expect(r1.usage.cacheCreationTokens == 200)
         #expect(r2.usage.cacheCreationTokens == 999)
-        #expect(r2.usage.cacheCreation1hTokens == 0)
     }
 
     @Test func intExtractionFloorsDoublesAndDefaultsNonNumeric() throws {
@@ -52,8 +51,8 @@ import Foundation
         let a = try #require(parser.parse(data: Data(raw.utf8), projectID: "A", source: "f.jsonl").first)
         let b = try #require(parser.parse(data: Data(raw.utf8), projectID: "B", source: "f.jsonl").first)
         #expect(a.id != b.id)
-        #expect(a.id.contains("A/"))
-        #expect(b.id.contains("B/"))
+        #expect(a.id == "A/f.jsonl#0")
+        #expect(b.id == "B/f.jsonl#0")
     }
 }
 
@@ -61,7 +60,7 @@ import Foundation
 
 @Suite struct AggregatorSessionCountTests {
     @Test func passesThroughSessionCounts() {
-        let agg = DailyAggregator(calculator: CostCalculator(pricing: .defaults), calendar: utcCalendar())
+        let agg = DailyAggregator(calendar: utcCalendar())
         let records = [
             makeRecord(id: "1", at: "2026-06-30T10:00:00.000Z", project: "A", output: 10),
             makeRecord(id: "2", at: "2026-06-30T10:00:00.000Z", project: "B", output: 20)
@@ -69,39 +68,16 @@ import Foundation
         let stats = agg.aggregate(
             records: records,
             now: TestTime.date("2026-06-30T12:00:00.000Z"),
-            sessionCountByProject: ["A": 2],
             totalSessions: 3
         )
         #expect(stats.sessionCount == 3)
-        #expect(stats.byProject.first { $0.projectID == "A" }?.sessionCount == 2)
-        #expect(stats.byProject.first { $0.projectID == "B" }?.sessionCount == 0)
     }
 }
 
-// MARK: - Block cost + boundary ([4],[27],[28])
+// MARK: - Block boundary ([4],[27],[28])
 
-@Suite struct BlockCostAndBoundaryTests {
-    func builder() -> BlockBuilder { BlockBuilder(calculator: CostCalculator(pricing: .defaults)) }
-
-    @Test func mixedModelBlockCostSumsPricedOnly() throws {
-        let records = [
-            makeRecord(id: "o", model: "claude-opus-4-8", at: "2026-06-30T10:00:00.000Z", output: 1_000_000),   // $25
-            makeRecord(id: "s", model: "claude-sonnet-4-6", at: "2026-06-30T10:30:00.000Z", output: 1_000_000), // $15
-            makeRecord(id: "x", model: "<synthetic>", at: "2026-06-30T11:00:00.000Z", output: 1_000_000)        // n/a
-        ]
-        let blocks = builder().buildBlocks(from: records, now: TestTime.date("2026-06-30T12:00:00.000Z"))
-        #expect(blocks.count == 1)
-        let cost = try #require(blocks[0].estimatedCost)
-        #expect(abs(cost - 40.0) < 1e-9)
-        #expect(blocks[0].totalTokens == 3_000_000)
-    }
-
-    @Test func unknownOnlyBlockHasNilCost() {
-        let records = [makeRecord(id: "x", model: "<synthetic>", at: "2026-06-30T10:00:00.000Z", output: 100)]
-        let blocks = builder().buildBlocks(from: records, now: TestTime.date("2026-06-30T11:00:00.000Z"))
-        #expect(blocks.count == 1)
-        #expect(blocks[0].estimatedCost == nil)
-    }
+@Suite struct BlockBoundaryTests {
+    func builder() -> BlockBuilder { BlockBuilder() }
 
     @Test func recordExactlyFiveHoursAfterStartOpensNewBlock() {
         let records = [
@@ -112,25 +88,6 @@ import Foundation
         #expect(blocks.count == 2)
         #expect(blocks[1].start == TestTime.date("2026-06-30T15:00:00.000Z"))
     }
-
-    @Test func inactiveBlockHasNilBurnRateAndProjection() {
-        let block = UsageBlock(
-            start: TestTime.date("2026-06-30T10:00:00.000Z"),
-            end: TestTime.date("2026-06-30T15:00:00.000Z"),
-            usage: TokenUsage(outputTokens: 100),
-            isActive: false
-        )
-        let now = TestTime.date("2026-06-30T12:00:00.000Z")
-        #expect(block.burnRate(now: now) == nil)
-        #expect(block.projectedTokens(now: now) == nil)
-    }
-
-    @Test func zeroElapsedActiveBlockHasNilBurnRate() {
-        let start = TestTime.date("2026-06-30T10:00:00.000Z")
-        let block = UsageBlock(start: start, end: start.addingTimeInterval(5 * 3600),
-                               usage: TokenUsage(outputTokens: 100), isActive: true)
-        #expect(block.burnRate(now: start) == nil) // elapsed == 0 → no divide-by-zero
-    }
 }
 
 // MARK: - Status decoding extras ([23],[24],[25])
@@ -140,7 +97,6 @@ import Foundation
         let json = #"{"status":{"indicator":"none","description":"All Systems Operational"},"incidents":[{"id":"i","name":"Resolved-but-listed"}]}"#
         let status = try StatusDecoder.decodeSummary(Data(json.utf8))
         #expect(status.indicator == .none)
-        #expect(status.hasActiveIssues) // second disjunct of hasActiveIssues
     }
 
     @Test func incidentOptionalFieldsDefaultCleanly() throws {
@@ -254,7 +210,6 @@ import Foundation
             statusStore: StatusStore(directory: storeDir),
             statusClient: StubStatusClient(ServiceStatus(indicator: .none, description: "All Systems Operational")),
             accountClient: LocalOnlyAccountUsageClient(),
-            pricing: .defaults,
             calendar: utcCalendar()
         )
 
@@ -288,7 +243,6 @@ import Foundation
             statusStore: StatusStore(directory: storeDir),
             statusClient: StubStatusClient(error: StatusClientError.badStatus(503)),
             accountClient: LocalOnlyAccountUsageClient(),
-            pricing: .defaults,
             calendar: utcCalendar()
         )
         let status = await engine.refreshStatus()
@@ -305,7 +259,6 @@ import Foundation
             statusStore: StatusStore(directory: storeDir),
             statusClient: StubStatusClient(ServiceStatus(indicator: .none, description: "ok")),
             accountClient: client,
-            pricing: .defaults,
             calendar: utcCalendar()
         )
         let a = await engine.refreshAccount()
@@ -331,7 +284,6 @@ import Foundation
             statusStore: StatusStore(directory: storeDir),
             statusClient: StubStatusClient(ServiceStatus(indicator: .none, description: "ok")),
             accountClient: client,
-            pricing: .defaults,
             calendar: utcCalendar()
         )
 
@@ -344,9 +296,12 @@ import Foundation
         #expect(b?.session?.displayPercent == 42)
         #expect(b?.fetchedAt == a?.fetchedAt)
 
-        // A failed fetch must not stamp the politeness floor — the next
-        // trigger retries the endpoint immediately.
+        // Each question starts a command, so a failing source is not asked on
+        // every trigger, only when the user asks or after the floor.
         _ = await engine.refreshAccount(now: t0.addingTimeInterval(125))
+        #expect(client.calls == 2)
+        await engine.retryFailedSources()
+        _ = await engine.refreshAccount(now: t0.addingTimeInterval(126))
         #expect(client.calls == 3)
 
         // 40 minutes in, still failing: the grace window is over → local-only.
@@ -363,7 +318,6 @@ final class CountingAccountClient: AccountUsageClient, @unchecked Sendable {
     var calls: Int { lock.withLock { _calls } }
     private let usage: AccountUsage
     init(usage: AccountUsage) { self.usage = usage }
-    var isAuthenticated: Bool { get async { true } }
     func currentUsage() async throws -> AccountUsage? {
         lock.withLock { _calls += 1 }
         return usage
@@ -378,7 +332,6 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
     private var _calls = 0
     var calls: Int { lock.withLock { _calls } }
     init(results: [AccountUsage?]) { self.results = results }
-    var isAuthenticated: Bool { get async { true } }
     func currentUsage() async throws -> AccountUsage? {
         lock.withLock {
             _calls += 1
@@ -407,7 +360,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         let (root, storeDir) = try makeRootAndStore()
         defer { try? fm.removeItem(at: root); try? fm.removeItem(at: storeDir) }
         let store = UsageStore(directory: storeDir)
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: store)
 
         _ = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
         let firstWrite = try Data(contentsOf: store.fileURL)
@@ -423,7 +376,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         let (root, storeDir) = try makeRootAndStore()
         defer { try? fm.removeItem(at: root); try? fm.removeItem(at: storeDir) }
         let store = UsageStore(directory: storeDir)
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: store)
 
         let seeded = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(seeded.recordCount == 1)
@@ -445,21 +398,20 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         defer { try? fm.removeItem(at: root); try? fm.removeItem(at: storeDir) }
         let session = root.appendingPathComponent("projA/s1.jsonl")
         let store = UsageStore(directory: storeDir)
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: store)
         _ = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
 
-        // Grow the file: REWRITE the first line with a new id AND append one.
-        // The fast path must pick up only the appended tail — the prefix edit
-        // stays invisible (append-only trade-off, fixed by any shrink).
-        let rewritten = #"{"type":"assistant","requestId":"r1-EDITED","timestamp":"2026-06-30T10:00:00.000Z","message":{"model":"claude-opus-4-8","usage":{"output_tokens":100}}}"#
+        // Edit the first line without changing its length AND append one. The fast
+        // path must pick up only the appended tail, so the edit stays invisible.
+        let rewritten = #"{"type":"assistant","requestId":"r9","timestamp":"2026-06-30T10:00:00.000Z","message":{"model":"claude-opus-4-8","usage":{"output_tokens":100}}}"#
         let appended = #"{"type":"assistant","requestId":"r-tail","timestamp":"2026-06-30T12:00:00.000Z","message":{"model":"claude-opus-4-8","usage":{"output_tokens":7}}}"#
         try Data((rewritten + "\n" + appended + "\n").utf8).write(to: session)
 
-        let stats = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_060))
+        let stats = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_700))
         let cached = UsageStore(directory: storeDir).load().files.values.first
         let ids = Set((cached?.records ?? []).map(\.id))
         #expect(ids.contains("r1"))          // prefix NOT re-read
-        #expect(!ids.contains("r1-EDITED"))
+        #expect(!ids.contains("r9"))
         #expect(ids.contains("r-tail"))      // tail parsed
         #expect(stats.recordCount == 2)
         #expect((cached?.parsedBytes ?? 0) > 0)
@@ -469,7 +421,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         let (root, storeDir) = try makeRootAndStore()
         defer { try? fm.removeItem(at: root); try? fm.removeItem(at: storeDir) }
         let session = root.appendingPathComponent("projA/s1.jsonl")
-        let source = LocalClaudeCodeSource(store: UsageStore(directory: storeDir), pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: UsageStore(directory: storeDir))
         _ = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
 
         // Genuinely SMALLER than the original line (short id + 1-digit tokens),
@@ -493,7 +445,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         try Data((dupe + "\n" + fresh + "\n").utf8).write(to: resumed)
 
         let store = UsageStore(directory: storeDir)
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: store)
         let stats = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(stats.recordCount == 2)
 
@@ -512,7 +464,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         try fm.createDirectory(at: resumed.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data((dupe + "\n").utf8).write(to: resumed)
 
-        let source = LocalClaudeCodeSource(store: UsageStore(directory: storeDir), pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: UsageStore(directory: storeDir))
         _ = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
 
         // Prune the owner. The suppressed copy in projB must be recovered
@@ -537,7 +489,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         store.save(CacheData(files: ["a": CachedFile(
             stamp: FileStamp(modifiedAt: Date(timeIntervalSince1970: 1), size: 1),
             projectID: "p", records: [])]))
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: store)
         store.save(CacheData(files: ["b": CachedFile(
             stamp: FileStamp(modifiedAt: Date(timeIntervalSince1970: 2), size: 2),
             projectID: "p", records: [record])]))
@@ -557,7 +509,7 @@ final class ScriptedAccountClient: AccountUsageClient, @unchecked Sendable {
         try Data((line + "\n").utf8).write(to: extra)
 
         let store = UsageStore(directory: storeDir)
-        let source = LocalClaudeCodeSource(store: store, pricing: .defaults)
+        let source = LocalClaudeCodeSource(store: store)
         let seeded = source.refresh(roots: [root], now: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(seeded.recordCount == 2)
 

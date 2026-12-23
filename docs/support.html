@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UsageMeter Support</title>
+<meta name="description" content="Help with UsageMeter for Mac: missing data, folder access, limits, deleting your data, and how to contact the developer.">
+<link rel="canonical" href="https://omeryasironal.github.io/UsageMeter/support.html">
+<link rel="icon" type="image/png" href="img/icon-128.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="UsageMeter">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="UsageMeter Support">
+<meta property="og:description" content="Help with UsageMeter for Mac: missing data, folder access, limits, deleting your data, and how to contact the developer.">
+<meta property="og:url" content="https://omeryasironal.github.io/UsageMeter/support.html">
+<meta property="og:image" content="https://omeryasironal.github.io/UsageMeter/img/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="UsageMeter dashboard with sample data: tokens per day, split by project">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="./"><img src="img/icon-128.png" width="32" height="32" alt="">UsageMeter</a>
+  <a href="./#questions">Questions</a>
+  <a href="support.html">Support</a>
+  <a href="privacy.html">Privacy</a>
+  <a href="https://github.com/OmerYasirOnal/UsageMeter">Source</a>
+</header>
+<main class="page">
+<h1>UsageMeter Support</h1>
+<h2>The menu-bar icon is missing</h2>
+<p>A full menu bar hides icons, especially next to the camera on a MacBook. Quit another menu-bar app, or open UsageMeter again from Finder: that opens the dashboard.</p>
+<h2>There is no data</h2>
+<p>Mac App Store build: open Settings › Data and grant access to your <code>.claude</code> folder, your <code>.codex</code> folder, or both. They are hidden folders in your home folder. GitHub build: use Claude Code or Codex once; UsageMeter reads the logs they write.</p>
+<h2>A limit says “as of 3h ago”</h2>
+<p>Providers report limits while you use their tools. The number updates the next time you do.</p>
+<h2>Older days are missing</h2>
+<p>Claude Code deletes its session files after 30 days by default, and Codex compresses older ones. UsageMeter can count only what is on your Mac.</p>
+<h2>How do I take back access to a folder?</h2>
+<p>Settings › Data › Remove, in the Mac App Store build. It closes the folder and forgets everything read from it. You can grant it again at any time.</p>
+<h2>How do I delete everything?</h2>
+<p>Quit UsageMeter and move it to the Trash, then delete <code>~/Library/Application Support/UsageMeter</code> (Mac App Store build: <code>~/Library/Containers/com.omeryasir.usagemeter</code>).</p>
+<h2>Contact</h2>
+<p>Report a problem or ask a question in <a href="https://github.com/OmerYasirOnal/UsageMeter/issues">GitHub Issues</a>. Please leave out project names and anything private: issues are public.</p>
+</main>
+<footer>
+  <p>UsageMeter is an independent project, not affiliated with Anthropic, OpenAI, or Google. Their product names are used only to say what the app reads.</p>
+  <p><a href="privacy.html">Privacy Policy</a> · <a href="support.html">Support</a> · <a href="https://github.com/OmerYasirOnal/UsageMeter">Source code (MIT)</a></p>
+</footer>
+</div>
+</body>
+</html>

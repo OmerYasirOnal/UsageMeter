@@ -181,13 +181,16 @@ extension Sequence where Element == UsageEntry {
     /// One row per day, project and model.
     public func csv() -> String {
         func quoted(_ text: String) -> String {
-            // A leading formula character would run as a formula in a spreadsheet.
-            let safe = text.first.map { "=+-@".contains($0) } == true ? "'" + text : text
+            // A leading formula character would run as a formula in a spreadsheet,
+            // and a line break inside a value would start a new row in many readers.
+            let line = text.components(separatedBy: .controlCharacters).joined(separator: " ")
+            let first = line.first { $0 != " " }
+            let safe = first.map { "=+-@".contains($0) } == true ? "'" + line : line
             return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
         return reduce(into: "date,provider,project,model,responses,tokens,input,cache_creation,cache_read,output\n") { csv, entry in
             let u = entry.usage
-            csv += "\(entry.day),\(entry.provider.rawValue),\(quoted(entry.project.name)),\(entry.modelID),\(entry.responses),"
+            csv += "\(entry.day),\(entry.provider.rawValue),\(quoted(entry.project.name)),\(quoted(entry.modelID)),\(entry.responses),"
                 + "\(u.totalTokens),\(u.inputTokens),\(u.cacheCreationTokens),\(u.cacheReadTokens),\(u.outputTokens)\n"
         }
     }

@@ -61,9 +61,6 @@ mkdir -p "${MACOS_DIR}" "${RES_DIR}"
 
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 
-# Editable pricing table lives in the app's Resources (read via Bundle.main).
-cp "Sources/UsageMeterKit/Resources/pricing.json" "${RES_DIR}/pricing.json"
-
 # App icon (.icns). Regenerate from code with: make icon
 if [[ -f "Resources/AppIcon.icns" ]]; then
   cp "Resources/AppIcon.icns" "${RES_DIR}/AppIcon.icns"
@@ -91,7 +88,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>  <string>15.0</string>
     <key>LSUIElement</key>             <true/>
     <key>NSHighResolutionCapable</key> <true/>
-    <key>NSHumanReadableCopyright</key><string>UsageMeter: local, privacy-first AI usage meter.</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Omer Yasir Onal. MIT License.</string>
 </dict>
 </plist>
 PLIST

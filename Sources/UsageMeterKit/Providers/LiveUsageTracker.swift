@@ -39,7 +39,7 @@ actor LiveUsageTracker {
     private var positions: [String: Position] = [:]
     private var codexSessions: [String: CodexUsageTracker.SessionState] = [:]
     /// Keyed by response id: resumed sessions repeat earlier responses.
-    private var claudeEvents: [String: Event] = [:]
+    private var claudeEvents: [ResponseID: Event] = [:]
     private var codexEvents: [String: [Event]] = [:]
 
     func refresh(claudeRoots: [URL], codexDirectory: URL?, now: Date) -> [Event] {
@@ -58,8 +58,10 @@ actor LiveUsageTracker {
             if file.size < position.size { position = Position() }
             let parsed = parser.parseIncremental(fileAt: file.url, projectID: file.projectID,
                                                  fromByteOffset: position.bytes, lineIndexBase: position.lines)
+            guard parsed.isComplete else { continue }
             positions[file.path] = Position(size: file.size, bytes: parsed.parsedBytes, lines: parsed.parsedLines)
-            for record in parsed.records where record.timestamp >= start && claudeEvents[record.id] == nil {
+            for record in parsed.records where record.timestamp >= start
+                && record.usage.outputTokens > claudeEvents[record.id]?.usage.outputTokens ?? -1 {
                 claudeEvents[record.id] = Event(at: record.timestamp, provider: .claude, folder: record.projectID,
                                                 modelID: ModelDisplayName.normalizeID(record.model), usage: record.usage)
             }
@@ -78,8 +80,8 @@ actor LiveUsageTracker {
                 guard previous?.stamp.size != file.size else { continue }
                 if let previous, file.size < previous.stamp.size { codexEvents[name] = [] }
                 var fresh: [(Date, String, TokenUsage)] = []
-                let state = codex.parse(file.url, stamp: FileStamp(modifiedAt: file.modifiedAt, size: file.size),
-                                        resuming: previous) { fresh.append(($0, $1, $2)) }
+                guard let state = codex.parse(file.url, stamp: FileStamp(modifiedAt: file.modifiedAt, size: file.size),
+                                        resuming: previous, onUsage: { fresh.append(($0, $1, $2)) }) else { continue }
                 codexSessions[name] = state
                 codexEvents[name, default: []] += fresh.filter { $0.0 >= start }.map {
                     Event(at: $0.0, provider: .chatgpt, folder: state.folder, modelID: $0.1, usage: $0.2)

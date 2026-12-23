@@ -177,6 +177,7 @@ final class TeamFileStore: ObservableObject {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for url in urls {
             guard url.pathExtension == TeamSummary.fileExtension,
+                  (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max <= TeamSummary.maxFileSize,
                   let data = try? Data(contentsOf: url),
                   let summary = TeamSummary.decode(data) else { continue }
             // One file per member: stable name keyed by the member string.

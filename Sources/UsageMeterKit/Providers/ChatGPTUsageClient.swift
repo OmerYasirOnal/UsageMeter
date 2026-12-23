@@ -89,7 +89,7 @@ public enum ChatGPTUsageDecoder {
         } else {
             seconds = nil
         }
-        guard let seconds, seconds > 0 else { return fallback }
+        guard let seconds, seconds > 0, seconds < 400 * 86_400 else { return fallback }
         if seconds >= 2 * 86_400 {
             let days = Int((seconds / 86_400).rounded())
             switch days {
@@ -107,7 +107,7 @@ public enum ChatGPTUsageDecoder {
 
     private static func parseResetDate(_ dict: [String: Any], now: Date) -> Date? {
         if let date = LimitValue.date(dict["reset_at"] ?? dict["resets_at"]) { return date }
-        if let after = number(dict["reset_after_seconds"]), after > 0 {
+        if let after = number(dict["reset_after_seconds"]), after > 0, after < 400 * 86_400 {
             return now.addingTimeInterval(after)
         }
         return nil
@@ -116,7 +116,7 @@ public enum ChatGPTUsageDecoder {
     private static func number(_ value: Any?) -> Double? { LimitValue.number(value) }
 
     private static func formatPlanLabel(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Untrusted.text(raw, max: 40).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
         return trimmed.prefix(1).uppercased() + trimmed.dropFirst().lowercased()
     }

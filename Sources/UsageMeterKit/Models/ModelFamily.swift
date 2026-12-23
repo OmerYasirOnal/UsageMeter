@@ -1,12 +1,12 @@
 import Foundation
 
-/// A coarse model family used for pricing and grouping.
+/// A coarse model family, used for grouping.
 ///
 /// We deliberately match by substring on a lowercased identifier so that
 /// every observed naming style maps correctly:
 ///   - full ids:   `claude-opus-4-8`, `claude-sonnet-4-6`, `claude-haiku-4-5-20251001`, `claude-fable-5`
 ///   - bare alias: `opus`, `sonnet`, `haiku`, `fable`, `mythos`
-///   - synthetic / local / unknown ids → `.unknown` (cost reported as n/a)
+///   - synthetic / local / unknown ids → `.unknown`
 public enum ModelFamily: String, Codable, Sendable, CaseIterable {
     case opus
     case sonnet
@@ -31,12 +31,6 @@ public enum ModelFamily: String, Codable, Sendable, CaseIterable {
         } else {
             self = .unknown
         }
-    }
-
-    /// Whether we attempt a cost estimate for this family.
-    /// Unknown families (incl. `<synthetic>` and local models) are reported as n/a.
-    public var isPriced: Bool {
-        self != .unknown
     }
 
     /// Human-friendly label for the UI.

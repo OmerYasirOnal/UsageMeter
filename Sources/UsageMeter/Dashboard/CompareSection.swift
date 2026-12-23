@@ -116,9 +116,9 @@ struct CompareSection: View {
         let shared = Set(parts[0].map { other.item(of: $0) }).intersection(parts[1].map { other.item(of: $0) })
         if sharedOnly { parts = parts.map { $0.filter { shared.contains(other.item(of: $0)) } } }
         let totals = parts.map { UsageTotals($0) }
-        let points = parts.enumerated().flatMap { side, entries in
-            let days = Dictionary(grouping: entries, by: \.day).mapValues { UsageTotals($0).value(state.measure) }
-            return ledger.window.days.compactMap { key in DayWindow.date(key).map { Point(day: $0, side: side, value: days[key] ?? 0) } }
+        let daily = parts.map { Dictionary(grouping: $0, by: \.day).mapValues { UsageTotals($0).value(state.measure) } }
+        let points = daily.enumerated().flatMap { side, days in
+            ledger.window.days.compactMap { key in DayWindow.date(key).map { Point(day: $0, side: side, value: days[key] ?? 0) } }
         }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
@@ -133,46 +133,37 @@ struct CompareSection: View {
                 LineMark(x: .value("Day", point.day, unit: .day), y: .value(state.measure.label, point.value),
                          series: .value("Side", point.side))
                     .foregroundStyle(Self.sides[point.side])
-                    .lineStyle(StrokeStyle(lineWidth: 2))
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
-            .chartYAxis {
-                AxisMarks { value in
-                    AxisGridLine()
-                    AxisValueLabel { if let n = value.as(Int.self) { Text(Formatting.axisTokens(n)) } }
+            .dayAxis(ledger.window)
+            .tokenAxis()
+            .chartOverlay { proxy in
+                DayHoverLayer(proxy: proxy, window: ledger.window, highlightsColumn: false) { key in
+                    ChartTooltip(title: UsageSection.title(key), rows: [a, b].enumerated().map { side, item in
+                        .init(color: Self.sides[side], name: item.name, value: Formatting.tokens(daily[side][key] ?? 0))
+                    })
                 }
             }
-            .frame(height: 170)
+            .frame(height: 190)
             .accessibilityLabel("\(state.measure.label) per day for \(a.name) and \(b.name)")
 
-            Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 7) {
-                GridRow {
-                    Text("").gridColumnAlignment(.leading)
-                    Text(a.name).lineLimit(1).truncationMode(.middle)
-                    Text(b.name).lineLimit(1).truncationMode(.middle)
+            Divider()
+            VStack(spacing: 9) {
+                duel("All tokens", totals) { $0.value(.total) }
+                duel("New tokens", totals) { $0.value(.new) }
+                duel("Output", totals) { $0.value(.output) }
+                duel("Replies", totals) { $0.responses }
+                duel("Read per reply", totals) { $0.contextPerResponse }
+                duel("Written per reply", totals) { $0.outputPerResponse }
+                DuelRow(label: "Context from cache", left: cache(totals[0]), right: cache(totals[1]), colors: Self.sides)
+                duel("Days active", parts.map { Set($0.map(\.day)).count }) { $0 }
+                HStack(alignment: .top, spacing: 10) {
+                    top(parts[0], other, .trailing)
+                    Text(state.dimension == .model ? "Top projects" : "Top models").foregroundStyle(.secondary).frame(width: 116)
+                    top(parts[1], other, .leading)
                 }
-                .font(.caption.weight(.semibold))
-                row("All tokens", totals) { Formatting.tokens($0.value(.total)) }
-                row("New tokens", totals) { Formatting.tokens($0.value(.new)) }
-                row("Output", totals) { Formatting.tokens($0.value(.output)) }
-                row("Replies", totals) { "\($0.responses)" }
-                row("Read per reply", totals) { Formatting.tokens($0.contextPerResponse) }
-                row("Written per reply", totals) { Formatting.tokens($0.outputPerResponse) }
-                row("Context from cache", totals) { $0.reusedPercent.map(Formatting.percent) ?? "None" }
-                GridRow {
-                    Text("Days active").foregroundStyle(.secondary)
-                    ForEach(0..<2, id: \.self) { Text("\(Set(parts[$0].map(\.day)).count)") }
-                }
-                .font(.callout)
-                GridRow {
-                    Text(state.dimension == .model ? "Top projects" : "Top models").foregroundStyle(.secondary)
-                    ForEach(0..<2, id: \.self) { side in
-                        Text(parts[side].grouped(by: other, measure: state.measure).prefix(3).map(\.item.name).joined(separator: "\n"))
-                            .multilineTextAlignment(.trailing).font(.caption)
-                    }
-                }
-                .font(.callout)
+                .font(.caption).padding(.top, 3)
             }
-            .monospacedDigit()
             Text("Different tasks need different amounts, so read these as hints, not as a score."
                 + (Set(parts.joined().map(\.provider)).count > 1 ? " Codex also logs replies in smaller steps than Claude Code, which lowers its per-reply numbers." : ""))
                 .font(.caption).foregroundStyle(.secondary)
@@ -180,12 +171,23 @@ struct CompareSection: View {
         .card()
     }
 
-    private func row(_ label: String, _ totals: [UsageTotals], _ text: (UsageTotals) -> String) -> some View {
-        GridRow {
-            Text(label).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            Text(text(totals[0])).fontWeight(.semibold)
-            Text(text(totals[1])).fontWeight(.semibold)
+    private func duel<Side>(_ label: String, _ sides: [Side], _ value: (Side) -> Int) -> some View {
+        let values = sides.map(value)
+        return DuelRow(label: label, left: (Double(values[0]), Formatting.tokens(values[0])),
+                       right: (Double(values[1]), Formatting.tokens(values[1])), colors: Self.sides)
+    }
+
+    private func cache(_ totals: UsageTotals) -> (value: Double, text: String) {
+        (totals.reusedPercent ?? 0, totals.reusedPercent.map(Formatting.percent) ?? "None")
+    }
+
+    private func top(_ entries: [UsageEntry], _ dimension: UsageDimension, _ side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 2) {
+            ForEach(entries.grouped(by: dimension, measure: state.measure).prefix(3)) { group in
+                Text("\(group.item.name)  \(Text(Formatting.tokens(group.totals.value(state.measure))).foregroundStyle(.secondary))")
+                    .lineLimit(1).truncationMode(.middle)
+            }
         }
-        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .top))
     }
 }

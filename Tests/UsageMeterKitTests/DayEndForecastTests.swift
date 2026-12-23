@@ -48,8 +48,6 @@ struct DayEndForecastTests {
         for h in 1...24 {
             #expect(p.cumulativeFraction[h] >= p.cumulativeFraction[h - 1])
         }
-        // identical days → zero dispersion
-        #expect(p.dispersion.allSatisfy { $0 < 0.0001 })
     }
 
     @Test func profileNeedsThreeQualifyingDays() {
@@ -83,14 +81,10 @@ struct DayEndForecastTests {
         let profile = IntradayProfile.compute(
             records: shapedRecords(days: [27, 28, 29]), now: now, calendar: calendar)
         let f = DayEndForecast.compute(
-            tokensToday: 100_000_000, costToday: 50, now: date(day: 30, hour: 9),
+            tokensToday: 100_000_000, now: date(day: 30, hour: 9),
             calendar: calendar, profile: profile)
         let forecast = try! #require(f)
         #expect(forecast.projectedTokens == 200_000_000)
-        #expect(abs(forecast.projectedCost! - 100) < 0.0001) // blended rate ×2
-        // identical days → no dispersion → band collapses to the point estimate
-        #expect(forecast.lowTokens == forecast.projectedTokens)
-        #expect(forecast.highTokens == forecast.projectedTokens)
     }
 
     @Test func fractionFloorCapsExtrapolation() {
@@ -98,7 +92,7 @@ struct DayEndForecastTests {
         let profile = IntradayProfile.compute(
             records: shapedRecords(days: [27, 28, 29]), now: now, calendar: calendar)
         let f = try! #require(DayEndForecast.compute(
-            tokensToday: 10_000_000, costToday: nil, now: date(day: 30, hour: 10),
+            tokensToday: 10_000_000, now: date(day: 30, hour: 10),
             calendar: calendar, profile: profile))
         _ = f
         // Direct floor check at a fraction-zero time is gated (early morning), so
@@ -112,7 +106,7 @@ struct DayEndForecastTests {
             records: shapedRecords(days: [27, 28, 29]), now: now, calendar: calendar)
         // 03:00, profile fraction 0 (<0.15) and hour <8 → nil (no wild guesses).
         #expect(DayEndForecast.compute(
-            tokensToday: 5_000_000, costToday: 1, now: date(day: 30, hour: 3),
+            tokensToday: 5_000_000, now: date(day: 30, hour: 3),
             calendar: calendar, profile: profile) == nil)
     }
 
@@ -120,37 +114,18 @@ struct DayEndForecastTests {
         let profile = IntradayProfile.compute(
             records: shapedRecords(days: [27, 28, 29]), now: now, calendar: calendar)
         #expect(DayEndForecast.compute(
-            tokensToday: 0, costToday: nil, now: now, calendar: calendar,
+            tokensToday: 0, now: now, calendar: calendar,
             profile: profile) == nil)
         #expect(DayEndForecast.compute(
-            tokensToday: 1_000, costToday: nil, now: now, calendar: calendar,
+            tokensToday: 1_000, now: now, calendar: calendar,
             profile: nil) == nil)
-    }
-
-    @Test func dispersionWidensTheBand() {
-        // Two day shapes: one front-loaded (all by 09:00), one back-loaded
-        // (all at 14:00) + a balanced third → nonzero dispersion at 12:00.
-        var records: [UsageRecord] = [
-            record("f1", day: 27, hour: 8, tokens: 4_000_000),
-            record("b1", day: 28, hour: 14, tokens: 4_000_000),
-        ]
-        records += [record("m1", day: 29, hour: 8, tokens: 2_000_000),
-                    record("m2", day: 29, hour: 14, tokens: 2_000_000)]
-        let profile = try! #require(IntradayProfile.compute(
-            records: records, now: now, calendar: calendar))
-        let f = try! #require(DayEndForecast.compute(
-            tokensToday: 60_000_000, costToday: nil, now: date(day: 30, hour: 12),
-            calendar: calendar, profile: profile))
-        #expect(f.lowTokens < f.projectedTokens)
-        #expect(f.highTokens > f.projectedTokens)
-        #expect(f.lowTokens > 0)
     }
 
     // MARK: - Aggregator integration (Task 2)
 
     @Test func aggregatorExposesTheProfile() {
         let aggregator = DailyAggregator(
-            calculator: CostCalculator(pricing: Pricing.loadBundled()), calendar: calendar)
+            calendar: calendar)
         let stats = aggregator.aggregate(records: shapedRecords(days: [27, 28, 29]), now: now)
         #expect(stats.intradayProfile != nil)
         #expect(stats.intradayProfile?.dayCount == 3)

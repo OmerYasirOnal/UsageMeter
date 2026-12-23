@@ -79,11 +79,32 @@ final class DashboardState {
     /// Up to two items picked under Compare.
     var picked: [UsageItem] = []
 
+    @ObservationIgnored private var cached: (key: LedgerKey, view: LedgerView)?
+
+    /// Filtering and grouping the whole history is only redone when something in it changed.
+    func ledger(_ entries: [UsageEntry], visible: [AIProvider], now: Date = Date()) -> LedgerView {
+        let key = LedgerKey(today: DayWindow.key(now), range: range, provider: provider, dimension: dimension,
+                            visible: visible, entries: entries)
+        if let cached, cached.key == key { return cached.view }
+        let view = LedgerView(entries, self, visible: visible, now: now)
+        cached = (key, view)
+        return view
+    }
+
     func compare(_ item: UsageItem, with other: UsageItem? = nil, in dimension: UsageDimension) {
         self.dimension = dimension
         picked = [item] + (other.map { [$0] } ?? [])
         section = .compare
     }
+}
+
+private struct LedgerKey: Equatable {
+    var today: String
+    var range: DashboardRange
+    var provider: AIProvider?
+    var dimension: UsageDimension
+    var visible: [AIProvider]
+    var entries: [UsageEntry]
 }
 
 /// The ledger as the current filters see it.
@@ -98,11 +119,11 @@ struct LedgerView {
     var colors: ItemColors
 
     /// Only the current period.
-    var current: [UsageEntry] { entries.within(window) }
+    var current: [UsageEntry]
 
     @MainActor
-    init(_ snapshot: EngineSnapshot, _ state: DashboardState, visible: [AIProvider], now: Date = Date()) {
-        let known = snapshot.ledger.filter { visible.contains($0.provider) }
+    init(_ ledger: [UsageEntry], _ state: DashboardState, visible: [AIProvider], now: Date = Date()) {
+        let known = ledger.filter { visible.contains($0.provider) }
         entries = state.provider.map { provider in known.filter { $0.provider == provider } } ?? known
         let oldest = entries.map(\.day).min()
         oldestDay = oldest
@@ -118,6 +139,7 @@ struct LedgerView {
             previous = nil
             previousIsComplete = false
         }
+        current = entries.within(window)
         // Unfiltered, so a filter never repaints what stays on screen.
         colors = ItemColors(known, dimension: state.dimension, now: now)
     }
@@ -145,7 +167,7 @@ struct ItemColors {
         let recent = entries.within(DayWindow(count: 30, now: now))
         let ranked = (recent.isEmpty ? entries : recent).grouped(by: dimension).map(\.item)
         items = Array(ranked.prefix(Self.slots.count))
-        slot = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.id, $0) })
+        slot = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     func color(_ item: UsageItem) -> Color { slot[item.id].map { Self.slots[$0] } ?? Self.otherColor }
@@ -187,11 +209,18 @@ struct CardTitle: View {
 struct StatTile: View {
     let value: String
     let label: String
+    /// The same number over the period, oldest first.
+    var trend: [Double] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(value).font(.title3.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            if trend.count > 2 { Sparkline(values: trend).frame(maxWidth: 64).frame(height: 26) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -286,5 +315,14 @@ struct ColorLegend: View {
                 }
             }
         }
+    }
+}
+
+extension LedgerView {
+    /// The next day with usage in either direction. With no day chosen, the latest one.
+    func activeDay(from day: String?, by step: Int) -> String? {
+        let days = Set(current.map(\.day)).sorted()
+        guard let day, let index = days.firstIndex(of: day) else { return days.last }
+        return days[min(max(index + step, 0), days.count - 1)]
     }
 }

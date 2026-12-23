@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UsageMeterKit
+@testable import UsageMeterDirect
 
 @Suite("UpdateChecker")
 struct UpdateCheckerTests {

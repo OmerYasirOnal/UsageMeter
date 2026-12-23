@@ -106,7 +106,7 @@ enum ClaudeFolderAccess {
         }
     }
 
-    /// Revoke the grant (Settings › Data "Change…" revokes before re-prompting).
+    /// Revoke the grant (Settings › Data › Remove).
     static func revoke() {
         activeURL?.stopAccessingSecurityScopedResource()
         activeURL = nil
@@ -179,6 +179,23 @@ enum ClaudeFolderAccess {
         if url.startAccessingSecurityScopedResource() {
             extraURLs.append(url)
         }
+    }
+
+    /// Close access to an extra folder and forget its bookmark.
+    static func forgetExtraFolder(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        extraURLs.removeAll { extra in
+            guard extra.standardizedFileURL.path == path else { return false }
+            extra.stopAccessingSecurityScopedResource()
+            return true
+        }
+        let stored = UserDefaults.standard.array(forKey: extraBookmarksKey) as? [Data] ?? []
+        UserDefaults.standard.set(stored.filter { data in
+            var isStale = false
+            let saved = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI],
+                                 relativeTo: nil, bookmarkDataIsStale: &isStale)
+            return saved?.standardizedFileURL.path != path
+        }, forKey: extraBookmarksKey)
     }
 
     /// Reopen every "Add Folder…" bookmark; refreshes stale ones in place and

@@ -12,24 +12,20 @@ public struct TeamSummary: Codable, Equatable, Sendable {
     public struct Model: Codable, Equatable, Sendable {
         public let family: String
         public let tokens: Int
-        public let cost: Double?
 
-        public init(family: String, tokens: Int, cost: Double?) {
+        public init(family: String, tokens: Int) {
             self.family = family
             self.tokens = tokens
-            self.cost = cost
         }
     }
 
     public struct Day: Codable, Equatable, Sendable {
         public let day: String       // "yyyy-MM-dd"
         public let tokens: Int
-        public let cost: Double?
 
-        public init(day: String, tokens: Int, cost: Double?) {
+        public init(day: String, tokens: Int) {
             self.day = day
             self.tokens = tokens
-            self.cost = cost
         }
     }
 
@@ -42,18 +38,16 @@ public struct TeamSummary: Codable, Equatable, Sendable {
     /// Size of the `byDay` window in days.
     public let days: Int
     public let totalTokens: Int
-    public let totalCost: Double?
     public let sessionCount: Int
     public let byModel: [Model]
     public let byDay: [Day]
 
     public init(member: String, generatedAt: Date, days: Int, totalTokens: Int,
-                totalCost: Double?, sessionCount: Int, byModel: [Model], byDay: [Day]) {
+                sessionCount: Int, byModel: [Model], byDay: [Day]) {
         self.member = member
         self.generatedAt = generatedAt
         self.days = days
         self.totalTokens = totalTokens
-        self.totalCost = totalCost
         self.sessionCount = sessionCount
         self.byModel = byModel
         self.byDay = byDay
@@ -75,17 +69,16 @@ public struct TeamSummary: Codable, Equatable, Sendable {
                 return date >= cutoff
             }
             .sorted { $0.day < $1.day }
-            .map { Day(day: $0.day, tokens: $0.usage.totalTokens, cost: $0.estimatedCost) }
+            .map { Day(day: $0.day, tokens: $0.usage.totalTokens) }
 
         return TeamSummary(
-            member: member,
+            member: Untrusted.text(member, max: 100),
             generatedAt: now,
             days: days,
             totalTokens: stats.total.totalTokens,
-            totalCost: stats.totalEstimatedCost,
             sessionCount: stats.sessionCount,
             byModel: stats.byModel.map {
-                Model(family: $0.family.rawValue, tokens: $0.usage.totalTokens, cost: $0.estimatedCost)
+                Model(family: $0.family.rawValue, tokens: $0.usage.totalTokens)
             },
             byDay: recent)
     }
@@ -97,13 +90,30 @@ public struct TeamSummary: Codable, Equatable, Sendable {
         return (try? encoder.encode(self)) ?? Data()
     }
 
-    /// Nil on garbage or an unknown schema version — never a half-decoded row.
-    public static func decode(_ data: Data) -> TeamSummary? {
+    public static let maxFileSize = 1 << 20
+
+    /// Nil on garbage, an unknown schema version or implausible values: these files
+    /// come from other people.
+    public static func decode(_ data: Data, now: Date = Date()) -> TeamSummary? {
+        guard data.count <= maxFileSize else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let summary = try? decoder.decode(TeamSummary.self, from: data),
-              summary.schemaVersion == currentSchemaVersion else { return nil }
+              summary.schemaVersion == currentSchemaVersion, summary.isPlausible(now: now) else { return nil }
         return summary
+    }
+}
+
+private extension TeamSummary {
+    func isPlausible(now: Date) -> Bool {
+        let tokens = 0...1_000_000_000_000_000
+        return !member.isEmpty && Untrusted.text(member, max: 100) == member
+            // A future date would block every later file from this member.
+            && generatedAt < now.addingTimeInterval(86_400)
+            && (0...400).contains(byDay.count) && byModel.count <= 50
+            && (1...400).contains(days) && (0...10_000_000).contains(sessionCount)
+            && ([totalTokens] + byModel.map(\.tokens) + byDay.map(\.tokens)).allSatisfy(tokens.contains)
+            && byDay.allSatisfy { $0.day.utf8.count == 10 } && byModel.allSatisfy { $0.family.utf8.count <= 40 }
     }
 }
 
@@ -111,7 +121,6 @@ public struct TeamSummary: Codable, Equatable, Sendable {
 public struct TeamMemberRow: Equatable, Sendable, Identifiable {
     public let member: String
     public let windowTokens: Int
-    public let windowCost: Double?
     /// Days in the window with any usage — derived from `byDay`, no schema change.
     public let activeDays: Int
     /// Last-7-complete-days vs the 7 before (same semantics as the dashboard card).
@@ -130,13 +139,11 @@ public struct TeamMemberRow: Equatable, Sendable, Identifiable {
         formatter.dateFormat = "yyyy-MM-dd"
         let points: [DailyPoint] = summary.byDay.compactMap { day in
             guard let date = formatter.date(from: day.day) else { return nil }
-            return DailyPoint(day: day.day, date: date, tokens: day.tokens, cost: day.cost)
+            return DailyPoint(day: day.day, date: date, tokens: day.tokens)
         }
-        let costs = summary.byDay.compactMap(\.cost)
         return TeamMemberRow(
             member: summary.member,
             windowTokens: summary.byDay.reduce(0) { $0 + $1.tokens },
-            windowCost: costs.isEmpty ? nil : costs.reduce(0, +),
             activeDays: summary.byDay.filter { $0.tokens > 0 }.count,
             weekOverWeek: DashboardMetrics.weekOverWeekChange(points, now: now, calendar: calendar),
             lastActiveDay: summary.byDay.last(where: { $0.tokens > 0 })?.day,

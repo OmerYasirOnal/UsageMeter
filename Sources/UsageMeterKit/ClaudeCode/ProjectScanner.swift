@@ -68,6 +68,8 @@ public struct ProjectScanner: @unchecked Sendable {
     /// (no crash, no error) so a brand-new machine yields an empty list.
     public func scan(roots: [URL]) -> [ScannedFile] {
         var results: [ScannedFile] = []
+        // One folder can lie inside another; each file counts once.
+        var seen = Set<String>()
         for root in roots {
             var isDir: ObjCBool = false
             guard fileManager.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else {
@@ -80,12 +82,16 @@ public struct ProjectScanner: @unchecked Sendable {
             ) else {
                 continue
             }
+            let realRoot = root.resolvingSymlinksInPath().path
             for projectDir in projectDirs {
                 guard (try? projectDir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
                     continue
                 }
                 let projectID = projectDir.lastPathComponent
-                results.append(contentsOf: scanProject(projectDir, projectID: projectID))
+                results += scanProject(projectDir, projectID: projectID).filter { file in
+                    let path = file.path
+                    return seen.insert(path.hasPrefix(root.path) ? realRoot + path.dropFirst(root.path.count) : path).inserted
+                }
             }
         }
         return results
@@ -93,7 +99,7 @@ public struct ProjectScanner: @unchecked Sendable {
 
     private func scanProject(_ projectDir: URL, projectID: String) -> [ScannedFile] {
         var files: [ScannedFile] = []
-        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey, .fileSizeKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard let enumerator = fileManager.enumerator(
             at: projectDir,
             includingPropertiesForKeys: keys,
@@ -105,7 +111,8 @@ public struct ProjectScanner: @unchecked Sendable {
         for case let url as URL in enumerator {
             guard url.pathExtension.lowercased() == "jsonl" else { continue }
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
-            if values.isDirectory == true { continue }
+            // Opening a pipe would block, and a link can lead anywhere.
+            guard values.isRegularFile == true else { continue }
             let modifiedAt = values.contentModificationDate ?? Date(timeIntervalSince1970: 0)
             let size = values.fileSize ?? 0
             files.append(ScannedFile(url: url, projectID: projectID, modifiedAt: modifiedAt, size: size))

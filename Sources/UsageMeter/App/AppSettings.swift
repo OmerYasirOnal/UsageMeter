@@ -39,7 +39,7 @@ enum MenuBarReadout: String, CaseIterable, Equatable {
 
 /// User-facing settings, persisted in `UserDefaults`.
 struct AppSettings: Equatable {
-    /// Override scan roots. Empty → use `ProjectScanner.defaultRoots()`.
+    /// Extra scan roots in the store build; elsewhere they replace `ProjectScanner.defaultRoots()`.
     var projectRootPaths: [String] = []
     /// Refresh cadence in minutes (clamped to a polite minimum).
     var refreshIntervalMinutes: Double = 3
@@ -75,8 +75,13 @@ struct AppSettings: Equatable {
     static let minimumIntervalSeconds: TimeInterval = 60
 
     var projectRoots: [URL] {
-        projectRootPaths.isEmpty
-            ? ProjectScanner.defaultRoots()
+        #if APPSTORE
+        let defaults: [URL] = []   // the sandbox only opens folders the user picked
+        #else
+        let defaults = ProjectScanner.defaultRoots()
+        #endif
+        return projectRootPaths.isEmpty
+            ? defaults
             : projectRootPaths.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
     }
 
