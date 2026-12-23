@@ -19,14 +19,16 @@ enum DemoData {
     }
 
     static func snapshot(now: Date = Date()) -> EngineSnapshot {
-        EngineSnapshot(
-            claudeCode: claudeCode(now: now),
-            codexLocal: codexLocal(now: now),
+        let (claude, codex) = (claudeCode(now: now), codexLocal(now: now))
+        return EngineSnapshot(
+            claudeCode: claude,
+            codexLocal: codex,
             status: ServiceStatus(indicator: .none, description: "All Systems Operational", fetchedAt: now),
             account: account(now: now),
             chatGPT: chatGPT(now: now),
             antigravity: antigravity(now: now),
-            lastUpdated: now)
+            lastUpdated: now,
+            ledger: ledger(claude: claude, codex: codex))
     }
 
     static let configAudit = ConfigAuditReport(
@@ -246,5 +248,44 @@ enum DemoData {
                 dispersion: Array(repeating: 0.12, count: 25), dayCount: 40),
             dailyByModel: dailyByModel,
             dailyByExactModel: dailyByExactModel)
+    }
+}
+
+// MARK: - Projects and live activity
+
+extension DemoData {
+    private static let projects = [("usage-meter", 0.40), ("web-platform", 0.26), ("data-pipeline", 0.17), ("ios-client", 0.11), ("infra-scripts", 0.06)]
+
+    /// Splits each day over projects, with every project having its own busy days.
+    static func ledger(claude: ClaudeCodeStats, codex: ProviderLocalStats?) -> [UsageEntry] {
+        let models = claude.dailyByExactModel.map { (AIProvider.claude, $0) } + (codex?.dailyByExactModel ?? []).map { (.chatgpt, $0) }
+        let dayNumber = Dictionary(uniqueKeysWithValues: Set(models.map(\.1.day)).sorted().enumerated().map { ($1, $0) })
+        return models.flatMap { provider, bucket in
+            projects.enumerated().compactMap { index, project -> UsageEntry? in
+                let wave = max(0, 1 + 1.4 * sin(Double(dayNumber[bucket.day] ?? 0) / Double(2 + index) + Double(index * 2)))
+                let share = project.1 * wave
+                guard share > 0.02 else { return nil }
+                func part(_ n: Int) -> Int { Int(Double(n) * share) }
+                let u = bucket.usage
+                return UsageEntry(day: bucket.day, provider: provider, project: ProjectRef(id: project.0, name: project.0), modelID: bucket.modelID,
+                                  usage: TokenUsage(inputTokens: part(u.inputTokens), cacheCreationTokens: part(u.cacheCreationTokens),
+                                                    cacheReadTokens: part(u.cacheReadTokens), outputTokens: part(u.outputTokens)),
+                                  responses: max(1, part(bucket.recordCount * 4)))
+            }
+        }
+    }
+
+    static func live(now: Date = Date()) -> [LiveEvent] {
+        let models: [(AIProvider, String)] = [(.claude, "claude-opus-5-6"), (.claude, "claude-sonnet-5-6"), (.chatgpt, "gpt-6-astra")]
+        // Anchored to whole minutes so the picture is steady between updates.
+        let anchor = (now.timeIntervalSince1970 / 60).rounded(.down) * 60
+        return (0..<280).reversed().compactMap { minute in
+            let index = (minute / 23) % 3
+            guard sin(Double(minute) / 9) > -0.4 else { return nil }
+            let (provider, modelID) = models[(minute / 40) % 3]
+            return LiveEvent(at: Date(timeIntervalSince1970: anchor - Double(minute) * 60), provider: provider,
+                             project: ProjectRef(id: projects[index].0, name: projects[index].0), modelID: modelID,
+                             usage: TokenUsage(cacheCreationTokens: 4_000, cacheReadTokens: 90_000 + (minute % 7) * 14_000, outputTokens: 1_100))
+        }
     }
 }

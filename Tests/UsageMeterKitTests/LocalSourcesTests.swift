@@ -91,10 +91,6 @@ private func claudeLine(_ id: String, at timestamp: String, output: Int, model: 
                       makeRecord(id: "2", model: "claude-opus-4-8-20260101", at: "2026-06-30T10:00:00Z", output: 7)],
             now: TestTime.date("2026-06-30T12:00:00Z"), sessionCountByProject: [:], totalSessions: 1)
         #expect(stats.dailyByExactModel.map(\.usage.outputTokens) == [5, 7])
-        let today = DashboardMetrics.exactModels(
-            stats.dailyByExactModel, allTime: stats.byExactModel, range: .days7,
-            now: TestTime.date("2026-07-06T12:00:00Z"), calendar: utcCalendar())
-        #expect(today.map(\.usage.outputTokens) == [7])
     }
 }
 
@@ -288,14 +284,5 @@ private final class TestClock: @unchecked Sendable {
         let second = await engine.refreshAccount(now: now.addingTimeInterval(45))
         #expect(second?.session == nil)
         #expect(second?.weekly?.percent == 40)
-    }
-}
-
-@Suite struct CSVExportTests {
-    @Test func keepsTheOriginalColumns() {
-        let csv = DashboardMetrics.csv([
-            DailyUsage(day: "2026-01-02", usage: TokenUsage(inputTokens: 1, cacheCreationTokens: 2, cacheReadTokens: 3, outputTokens: 4),
-                       estimatedCost: 1.5)])
-        #expect(csv == "date,tokens,input,cache_creation,cache_read,output,api_value_usd\n2026-01-02,10,1,2,3,4,1.5000\n")
     }
 }

@@ -7,6 +7,7 @@ struct ToolStatus: Equatable {
     var bridge: StatusLineBridge.State = .claudeCodeMissing
     /// Some status line (ours or the user's own) already saves Claude's limits.
     var claudeLimitsFile = false
+    var claudeCLI = false
     var codexFolder = false
     var codexSignedIn = false
     var codexCLI = false
@@ -63,9 +64,10 @@ extension AppModel {
         #else
         switch provider {
         case .claude:
-            // A status line of the user's own may already save limits, but maybe
-            // not lately or not all of them, so without a reading offer to connect.
-            if !hasCompletedFirstRefresh, tools.claudeLimitsFile { return .loading }
+            if !hasCompletedFirstRefresh, tools.claudeCLI || tools.claudeLimitsFile { return .loading }
+            if claudeSignedOut { return .needsSignIn }
+            // Signed in but `/usage` gave nothing (older version, API key): the
+            // status line is the remaining way.
             switch tools.bridge {
             case .claudeCodeMissing: return .notInstalled
             case .settingsUnreadable: return .settingsUnreadable
@@ -121,6 +123,7 @@ extension AppModel {
         status.claudeLimitsFile = LocalClaudeLimitsClient.fileNames.contains { exists(claude, $0) }
         status.codexFolder = exists(codex)
         #if !APPSTORE
+        status.claudeCLI = CommandLineTool.locate("claude") != nil
         status.codexSignedIn = exists(codex, "auth.json")
         status.codexCLI = CommandLineTool.locate("codex") != nil
         status.antigravityCLI = CommandLineTool.locate("agy") != nil

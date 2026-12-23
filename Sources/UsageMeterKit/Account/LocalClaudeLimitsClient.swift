@@ -1,7 +1,8 @@
 import Foundation
 
-/// Reads the rate limits Claude Code reports to its status line, as saved by
-/// `StatusLineBridge`. No Keychain, no credentials, no network.
+/// Claude limits: an optional live source (Claude Code's own `/usage`), otherwise
+/// the rate limits its status line saved through `StatusLineBridge`. No Keychain
+/// and no credentials.
 ///
 /// Every open Claude Code session rewrites the file with the limits it last saw,
 /// so an idle session can briefly replace a newer reading with an older, lower
@@ -14,13 +15,16 @@ public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Senda
     static let holdDuration: TimeInterval = 15 * 60
 
     private let claudeDirectory: @Sendable () -> URL?
+    private let live: @Sendable () async -> AccountUsage?
     private let clock: @Sendable () -> Date
     private let lock = NSLock()
     private var highest: [String: (metric: UsageMetric, seenAt: Date)] = [:]
 
     public init(claudeDirectory: @escaping @Sendable () -> URL?,
+                live: @escaping @Sendable () async -> AccountUsage? = { nil },
                 clock: @escaping @Sendable () -> Date = { Date() }) {
         self.claudeDirectory = claudeDirectory
+        self.live = live
         self.clock = clock
     }
 
@@ -29,6 +33,7 @@ public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Senda
     }
 
     public func currentUsage() async throws -> AccountUsage? {
+        if let usage = await live(), usage.hasAnyMetric { return usage }
         guard let file = newestFile(), let data = try? Data(contentsOf: file.url) else { return nil }
         let now = clock()
         guard var usage = Self.decode(data, measuredAt: file.modifiedAt)?.droppingExpiredWindows(now: now) else {

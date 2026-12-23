@@ -11,16 +11,18 @@ developer receives nothing about you. Your usage data stays on your Mac.**
   logs** (`~/.codex/sessions`): token counts, model names, timestamps, request IDs,
   and the project folder. These files also contain your conversations; UsageMeter
   **never keeps or shows message content**.
-- **Limits**: the percentages and reset times that Claude Code's status line, Codex's
-  logs, and the `agy usage` command report.
+- **Limits**: the percentages and reset times that Claude Code, Codex and AGY report
+  when UsageMeter asks their own command-line tools (or that they saved in local files).
+  UsageMeter never reads your sign-in to any of them.
 - **MCP servers and skills** (not in the App Store build): server names and the number
   of skills, read from your Claude, Codex, and AGY settings when you open that tab.
 
 ## What UsageMeter changes
 
-Only if you click **Connect Claude Code**: it adds a command to the status line in
+Only if you click **Connect Claude Code** (offered when Claude Code can't be asked
+directly): it adds a command to the status line in
 `~/.claude/settings.json` that saves your limit percentages to a file in `~/.claude`.
-**Disconnect** removes it and restores what you had.
+**Remove from Claude Code's Status Line** removes it and restores what you had.
 
 ## Where data is stored
 
@@ -33,10 +35,9 @@ stored a claude.ai sign-in; version 1.4 erases it the first time it runs.
 
 - `status.claude.com`: the public status page.
 - `api.github.com`: a daily check for a new version. Not in the App Store build.
-- `chatgpt.com`: **off by default, not in the App Store build.** If you turn on "Ask
-  ChatGPT for live limits", UsageMeter reads the sign-in token Codex keeps in
-  `~/.codex/auth.json` and sends it to chatgpt.com, and nowhere else, to get your
-  usage percentages. The token is never stored or logged.
+
+The `claude`, `codex` and `agy` tools make their own connections to Anthropic, OpenAI
+and Google when UsageMeter asks them for your limits. Not in the App Store build.
 
 As with any connection, these sites see your IP address. The `agy`, `codex`, and
 browser sign-ins you start yourself are handled by those companies' own tools.

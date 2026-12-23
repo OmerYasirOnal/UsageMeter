@@ -10,6 +10,8 @@ import UsageMeterKit
 final class AppModel: ObservableObject {
     @Published private(set) var snapshot: EngineSnapshot = .empty
     @Published private(set) var isRefreshing = false
+    /// The last five hours, response by response. Updated while a view shows it.
+    @Published private(set) var live: [LiveEvent] = []
     @Published private(set) var hasLoadedOnce = false
     /// True once the first REAL refresh (full log scan) has landed — the empty
     /// states key off this, not `hasLoadedOnce`, which flips right after the
@@ -32,6 +34,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var configAudit: ConfigAuditReport?
     /// Which providers' tools exist on this Mac and how far they are set up.
     @Published private(set) var tools = ToolStatus()
+    /// Claude Code is installed but nobody is signed in to it.
+    @Published private(set) var claudeSignedOut = false
     /// Actionable message from the last connect or sign-in attempt.
     @Published var providerNotice: String?
     /// Provider whose browser sign-in is in progress, if any.
@@ -66,23 +70,26 @@ final class AppModel: ObservableObject {
         let claudeDirectory: @Sendable () -> URL? = { ClaudeFolderAccess.activeURLBox.get() }
         let codexDirectory: @Sendable () -> URL? = { CodexFolderAccess.activeURLBox.get() }
         let providerClients: [any ProviderUsageClient] = [CodexUsageClient(codexDirectory: codexDirectory)]
+        let claudeLimits = LocalClaudeLimitsClient(claudeDirectory: claudeDirectory)
         #else
         let home = ClaudeFolderAccess.realHomeDirectory
         let claudeDirectory: @Sendable () -> URL? = { home.appendingPathComponent(".claude", isDirectory: true) }
         let codexDirectory: @Sendable () -> URL? = { home.appendingPathComponent(".codex", isDirectory: true) }
-        let live = LiveChatGPTLimits(codexDirectory: codexDirectory)
+        let claudeLive = ClaudeCLILimits()
+        let claudeLimits = LocalClaudeLimitsClient(claudeDirectory: claudeDirectory, live: { await claudeLive.fetch() })
         let providerClients: [any ProviderUsageClient] = [
-            CodexUsageClient(codexDirectory: codexDirectory, live: { await live.fetch() }),
+            CodexUsageClient(codexDirectory: codexDirectory, live: { await CodexAppServer.fetchLimits() }),
             LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
         ]
         #endif
         self.claudeDirectory = claudeDirectory
         self.codexDirectory = codexDirectory
         self.engine = DataEngine(
-            accountClient: LocalClaudeLimitsClient(claudeDirectory: claudeDirectory),
+            accountClient: claudeLimits,
             providerClients: providerClients,
             codexTracker: CodexUsageTracker(),
-            codexDirectory: codexDirectory
+            codexDirectory: codexDirectory,
+            homeDirectory: ClaudeFolderAccess.realHomeDirectory
         )
 
         var initial = loaded
@@ -184,6 +191,11 @@ final class AppModel: ObservableObject {
             // Sample data may have been switched on while this was running.
             if DemoData.isEnabled { pendingRefresh = false; snapshot = DemoData.snapshot(); break }
             show(result)
+            #if !APPSTORE
+            // Only worth asking when nothing arrived.
+            claudeSignedOut = result.account == nil && tools.claudeCLI && isVisible(.claude)
+                ? await !ClaudeCLILimits.isSignedIn() : false
+            #endif
             hasCompletedFirstRefresh = true
             await notifier.evaluate(visibleProviders.compactMap(snapshot.limits(for:)),
                                     todayTokens: snapshot.claudeCode.today.totalTokens,
@@ -192,6 +204,15 @@ final class AppModel: ObservableObject {
         } while pendingRefresh
         isRefreshing = false
         await maybeCheckForUpdates()
+    }
+
+    /// Keeps `live` current for as long as the calling view is on screen.
+    func followLive() async {
+        while !Task.isCancelled {
+            let events = DemoData.isEnabled ? DemoData.live() : await engine.refreshLive()
+            if events != live { live = events }
+            try? await Task.sleep(for: .seconds(5))
+        }
     }
 
     private func show(_ new: EngineSnapshot) {
@@ -355,14 +376,6 @@ final class AppModel: ObservableObject {
             || settings.providerVisibility != previous.providerVisibility {
             Task { await refresh() }
         }
-        #if !APPSTORE
-        if settings.liveChatGPTLimits != previous.liveChatGPTLimits {
-            Task {
-                await engine.clearLimits(for: .chatgpt)
-                await refresh()
-            }
-        }
-        #endif
         // Sample-data toggle: `settings.save()` above already wrote the flag the
         // `DemoData.isEnabled` gate reads, so a refresh now swaps synthetic ↔ real
         // data straight away.

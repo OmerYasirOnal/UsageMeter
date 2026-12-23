@@ -28,6 +28,10 @@ public struct OptimizationInsight: Identifiable, Equatable, Sendable {
     public let title: String
     public let detail: String
     public let tag: String
+    /// The project or model it is about, so the UI can open it.
+    public let subject: UsageItem?
+    /// The other side, when it compares two.
+    public let counterpart: UsageItem?
 
     public init(
         id: String,
@@ -35,7 +39,9 @@ public struct OptimizationInsight: Identifiable, Equatable, Sendable {
         category: Category,
         title: String,
         detail: String,
-        tag: String
+        tag: String,
+        subject: UsageItem? = nil,
+        counterpart: UsageItem? = nil
     ) {
         self.id = id
         self.severity = severity
@@ -43,40 +49,45 @@ public struct OptimizationInsight: Identifiable, Equatable, Sendable {
         self.title = title
         self.detail = detail
         self.tag = tag
+        self.subject = subject
+        self.counterpart = counterpart
     }
 }
 
-/// Analyzes an `EngineSnapshot` and produces prioritized, actionable insights
-/// to help the user stretch quotas across Claude, ChatGPT, and AGY.
+/// Turns the numbers into suggestions. Every one names what it saw and what the
+/// user could do; a rule that isn't sure stays silent.
 public enum OptimizationAdvisor {
+    /// - Parameters:
+    ///   - entries: the ledger, already limited to the providers on screen.
+    ///   - live: the last few hours, to say what is filling a short limit.
     public static func analyze(
         snapshot: EngineSnapshot,
+        entries: [UsageEntry]? = nil,
+        live: [LiveEvent] = [],
+        days: Int = 30,
         configAudit: ConfigAuditReport? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> [OptimizationInsight] {
-        var results: [OptimizationInsight] = []
-
-        if let providerTip = providerRoutingInsight(snapshot: snapshot) {
-            results.append(providerTip)
-        }
-        if let paceTip = pacingInsight(stats: snapshot.claudeCode, now: now, calendar: calendar) {
-            results.append(paceTip)
-        }
-        if let modelTip = modelMixInsight(stats: snapshot.claudeCode) {
-            results.append(modelTip)
-        }
-        if let cacheTip = cacheEfficiencyInsight(stats: snapshot.claudeCode) {
-            results.append(cacheTip)
-        }
-        if let projectTip = projectConcentrationInsight(stats: snapshot.claudeCode) {
-            results.append(projectTip)
-        }
-        if let configTip = configOverheadInsight(audit: configAudit) {
-            results.append(configTip)
-        }
-
-        return results.sorted { $0.severity < $1.severity }
+        let ledger = entries ?? snapshot.ledger
+        let window = DayWindow(count: days, now: now, calendar: calendar)
+        let recent = ledger.within(window)
+        let results = [
+            providerRoutingInsight(snapshot: snapshot),
+            pacingInsight(stats: snapshot.claudeCode, now: now, calendar: calendar)
+        ] + limitInsights(snapshot: snapshot, ledger: ledger, live: live, now: now, calendar: calendar) + [
+            changeInsight(ledger, days: days, now: now, calendar: calendar),
+            contextInsight(recent),
+            modelComparisonInsight(recent),
+            shortReplyInsight(recent),
+            spikeInsight(recent),
+            temporaryInsight(recent),
+            configOverheadInsight(audit: configAudit),
+            cacheInsight(recent)
+        ]
+        // Stable: equally severe ones keep the order above.
+        return results.compactMap { $0 }.enumerated()
+            .sorted { ($0.element.severity, $0.offset) < ($1.element.severity, $1.offset) }.map(\.element)
     }
 
     // MARK: - Rules
@@ -144,78 +155,155 @@ public enum OptimizationAdvisor {
         )
     }
 
-    private static func modelMixInsight(stats: ClaudeCodeStats) -> OptimizationInsight? {
-        let total = stats.byModel.reduce(0) { $0 + $1.usage.totalTokens }
-        guard total >= 1_000_000 else { return nil }
-
-        let heavyFamilies: Set<ModelFamily> = [.opus, .fable, .mythos]
-        let heavyTokens = stats.byModel
-            .filter { heavyFamilies.contains($0.family) }
-            .reduce(0) { $0 + $1.usage.totalTokens }
-        let ratio = Double(heavyTokens) / Double(total)
-        guard ratio >= 0.70 else { return nil }
-
-        let pct = Int((ratio * 100).rounded())
-        return OptimizationInsight(
-            id: "model-mix-heavy",
-            severity: .tip,
-            category: .models,
-            title: "Heavy models account for \(pct)% of tokens",
-            detail: "Using Sonnet or Haiku for routine edits, refactors, and searches stretches your 5-hour and weekly limits.",
-            tag: "Model mix"
-        )
+    /// What is filling a limit that is close: the ledger for weekly limits, the
+    /// live events for the 5-hour ones.
+    private static func limitInsights(snapshot: EngineSnapshot, ledger: [UsageEntry], live: [LiveEvent],
+                                      now: Date, calendar: Calendar) -> [OptimizationInsight] {
+        [AIProvider.claude, .chatgpt].compactMap { provider in
+            guard let limit = snapshot.limits(for: provider)?.bindingMetric, limit.metric.percent >= 75,
+                  let reset = limit.metric.resetsAt else { return nil }
+            let weekly = limit.label.lowercased().contains("week")
+            let start = reset.addingTimeInterval(weekly ? -7 * 86_400 : -5 * 3600)
+            let groups = weekly
+                ? ledger.filter { $0.provider == provider && $0.day >= DayWindow.key(start, calendar) }.grouped(by: .project)
+                : live.filter { $0.provider == provider && $0.at >= start }.grouped(by: .project)
+            let total = groups.reduce(0) { $0 + $1.totals.usage.totalTokens }
+            guard let top = groups.first, total > 0 else { return nil }
+            let share = percent(top.totals.usage.totalTokens, of: total)
+            let others = groups.dropFirst().prefix(2)
+                .map { "\($0.item.name) \(percent($0.totals.usage.totalTokens, of: total))%" }.joined(separator: ", ")
+            return OptimizationInsight(
+                id: "limit-\(provider.rawValue)", severity: .action, category: .pacing,
+                title: "\(top.item.name) is filling \(provider.displayName)'s \(weekly ? "weekly" : "5-hour") limit",
+                detail: "The limit is at \(limit.metric.displayPercent)%. \(top.item.name) is \(share)% of this Mac's tokens in that window"
+                    + (others.isEmpty ? "." : ", then \(others).") + " Pausing or moving that work frees the most room.",
+                tag: "\(share)%", subject: top.item)
+        }
     }
 
-    private static func cacheEfficiencyInsight(stats: ClaudeCodeStats) -> OptimizationInsight? {
-        let u = stats.total
-        let denom = u.inputTokens + u.cacheCreationTokens + u.cacheReadTokens
-        guard denom >= 100_000 else { return nil }
+    private static func changeInsight(_ ledger: [UsageEntry], days: Int, now: Date, calendar: Calendar) -> OptimizationInsight? {
+        // Complete days only: today would make the newer period look small.
+        let current = DayWindow(count: days, endingDaysAgo: 1, now: now, calendar: calendar)
+        let previous = DayWindow(count: days, endingDaysAgo: 1 + days, now: now, calendar: calendar)
+        guard let oldest = ledger.map(\.day).min(), oldest <= previous.first else { return nil }
+        let changes = ledger.changes(by: .project, from: previous, to: current)
+        let before = changes.reduce(0) { $0 + $1.previous.usage.totalTokens }
+        let after = changes.reduce(0) { $0 + $1.current.usage.totalTokens }
+        guard before >= 1_000_000, abs(after - before) * 4 >= before else { return nil }
+        let up = after > before
+        func difference(_ c: UsageChange) -> Int { c.current.usage.totalTokens - c.previous.usage.totalTokens }
+        guard let driver = changes.max(by: { up ? difference($0) < difference($1) : difference($0) > difference($1) }) else { return nil }
+        return OptimizationInsight(
+            id: "change", severity: .tip, category: .projects,
+            title: "You used \(percent(abs(after - before), of: before))% \(up ? "more" : "less") than in the \(days) days before",
+            detail: "\(compact(before)) → \(compact(after)) tokens. \(driver.item.name) changed the most: "
+                + "\(compact(driver.previous.usage.totalTokens)) → \(compact(driver.current.usage.totalTokens)).",
+            tag: "\(up ? "+" : "-")\(percent(abs(after - before), of: before))%", subject: driver.item)
+    }
 
-        let ratio = Double(u.cacheReadTokens) / Double(denom)
-        let pct = Int((ratio * 100).rounded())
+    /// Context is re-read with every reply, so its size drives the total.
+    static let comfortableContext = 100_000
 
-        if ratio < 0.60 {
-            return OptimizationInsight(
-                id: "cache-low",
-                severity: .tip,
-                category: .caching,
-                title: "Prompt cache hit rate is \(pct)%",
-                detail: "Staying in a thread and compacting context instead of starting fresh keeps prompts cached and cuts token burn.",
-                tag: "Cache \(pct)%"
-            )
+    private static func contextInsight(_ entries: [UsageEntry]) -> OptimizationInsight? {
+        let total = UsageTotals(entries).usage.totalTokens
+        let candidates = entries.grouped(by: .project).compactMap { group -> (UsageGroup, Int)? in
+            let excess = (group.totals.contextPerResponse - comfortableContext) * group.totals.responses
+            return group.totals.responses >= 50 && group.totals.contextPerResponse >= 150_000 ? (group, excess) : nil
         }
-        if ratio >= 0.88 {
+        guard let (group, excess) = candidates.max(by: { $0.1 < $1.1 }), excess * 20 >= total else { return nil }
+        return OptimizationInsight(
+            id: "context", severity: .tip, category: .caching,
+            title: "\(group.item.name) re-reads about \(compact(group.totals.contextPerResponse)) tokens for every reply",
+            detail: "Long sessions carry their whole history along. Starting a new session per task, or running /compact earlier, "
+                + "would have saved roughly \(compact(excess)) tokens here if replies averaged \(compact(comfortableContext)) of context.",
+            tag: "≈\(compact(excess))", subject: group.item)
+    }
+
+    /// Two models in one project is the closest thing to a like-for-like comparison.
+    /// Claude only: Codex logs its replies in smaller steps.
+    private static func modelComparisonInsight(_ entries: [UsageEntry]) -> OptimizationInsight? {
+        for project in entries.grouped(by: .project).prefix(8) {
+            let models = entries.filter { $0.project.id == project.item.id && $0.provider == .claude }.grouped(by: .model)
+                .filter { $0.totals.responses >= 100 }
+                .sorted { $0.totals.outputPerResponse > $1.totals.outputPerResponse }
+            guard let most = models.first, let least = models.last, least.totals.outputPerResponse > 0,
+                  Double(most.totals.outputPerResponse) >= 1.4 * Double(least.totals.outputPerResponse) else { continue }
+            let ratio = Double(most.totals.outputPerResponse) / Double(least.totals.outputPerResponse)
             return OptimizationInsight(
-                id: "cache-high",
-                severity: .good,
-                category: .caching,
-                title: "Strong cache efficiency (\(pct)%)",
-                detail: "Most of your context is served from prompt cache, keeping effective token overhead low.",
-                tag: "Cache \(pct)%"
-            )
+                id: "model-comparison", severity: .tip, category: .models,
+                title: "\(most.item.name) writes \(decimal(ratio))× as much per reply as \(least.item.name) in \(project.item.name)",
+                detail: "Output per reply is \(compact(most.totals.outputPerResponse)) against \(compact(least.totals.outputPerResponse)), and context "
+                    + "\(compact(most.totals.contextPerResponse)) against \(compact(least.totals.contextPerResponse)). "
+                    + "Longer replies can also mean fewer of them, so compare them on similar tasks.",
+                tag: "\(decimal(ratio))×", subject: most.item, counterpart: least.item)
         }
         return nil
     }
 
-    private static func projectConcentrationInsight(stats: ClaudeCodeStats) -> OptimizationInsight? {
-        guard stats.byProject.count >= 2 else { return nil }
-        let total = stats.byProject.reduce(0) { $0 + $1.usage.totalTokens }
-        guard total >= 1_000_000,
-              let top = stats.byProject.max(by: { $0.usage.totalTokens < $1.usage.totalTokens }) else {
-            return nil
-        }
-        let ratio = Double(top.usage.totalTokens) / Double(total)
-        guard ratio >= 0.65 else { return nil }
+    private static let heavyFamilies: Set<ModelFamily> = [.opus, .fable, .mythos]
 
-        let pct = Int((ratio * 100).rounded())
+    private static func shortReplyInsight(_ entries: [UsageEntry]) -> OptimizationInsight? {
+        let heavy = entries.filter { heavyFamilies.contains(ModelFamily(modelIdentifier: $0.modelID)) }
+        guard let group = heavy.grouped(by: .project).first(where: {
+            $0.totals.responses >= 100 && $0.totals.outputPerResponse < 800
+        }) else { return nil }
         return OptimizationInsight(
-            id: "project-concentration",
-            severity: .tip,
-            category: .projects,
-            title: "\(top.displayName) drives \(pct)% of local usage",
-            detail: "Trimming large file reads or splitting long sessions in this repo will give you the biggest quota savings.",
-            tag: "Top repo"
-        )
+            id: "short-replies", severity: .tip, category: .models,
+            title: "\(group.item.name) may not need the largest models",
+            detail: "Opus, Fable or Mythos answered \(group.totals.responses) times there, with only \(group.totals.outputPerResponse) tokens "
+                + "of output on average. Short replies are often small steps; try Sonnet there and compare the two under Compare.",
+            tag: "Model choice", subject: group.item)
+    }
+
+    private static func spikeInsight(_ entries: [UsageEntry]) -> OptimizationInsight? {
+        let byDay = Dictionary(grouping: entries, by: \.day).mapValues { UsageTotals($0).usage.totalTokens }
+        guard byDay.count >= 7, let peak = byDay.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }) else { return nil }
+        let median = byDay.values.sorted()[byDay.count / 2]
+        guard median > 0, Double(peak.value) >= 2.5 * Double(median),
+              let top = entries.filter({ $0.day == peak.key }).grouped(by: .project).first,
+              let date = DayWindow.date(peak.key) else { return nil }
+        return OptimizationInsight(
+            id: "spike", severity: .tip, category: .pacing,
+            title: "\(date.formatted(.dateTime.month(.abbreviated).day())) was \(decimal(Double(peak.value) / Double(median)))× a typical day",
+            detail: "\(compact(peak.value)) tokens against a usual \(compact(median)). \(top.item.name) was "
+                + "\(percent(top.totals.usage.totalTokens, of: peak.value))% of it.",
+            tag: "Peak day", subject: top.item)
+    }
+
+    private static func temporaryInsight(_ entries: [UsageEntry]) -> OptimizationInsight? {
+        let total = UsageTotals(entries).usage.totalTokens
+        let temporary = UsageTotals(entries.filter { $0.project == .temporary }).usage.totalTokens
+        guard total >= 1_000_000, temporary * 20 >= total else { return nil }
+        return OptimizationInsight(
+            id: "temporary", severity: .tip, category: .projects,
+            title: "\(percent(temporary, of: total))% of your usage can't be tied to a project",
+            detail: "Those sessions ran in temporary folders. Start them inside the project's folder to see them under its name.",
+            tag: "\(percent(temporary, of: total))%", subject: UsageItem(id: ProjectRef.temporary.id, name: ProjectRef.temporary.name))
+    }
+
+    private static func cacheInsight(_ entries: [UsageEntry]) -> OptimizationInsight? {
+        let totals = UsageTotals(entries)
+        guard totals.usage.totalTokens >= 1_000_000, let overall = totals.reusedPercent else { return nil }
+        if let low = entries.grouped(by: .project).first(where: { $0.totals.responses >= 50 && ($0.totals.reusedPercent ?? 100) < 75 }) {
+            return OptimizationInsight(
+                id: "cache-low", severity: .tip, category: .caching,
+                title: "\(low.item.name) reuses only \(Int((low.totals.reusedPercent ?? 0).rounded()))% of its context",
+                detail: "The rest is processed from scratch. Long breaks inside a session and many short sessions are the usual reasons.",
+                tag: "Cache", subject: low.item)
+        }
+        guard overall >= 88 else { return nil }
+        return OptimizationInsight(
+            id: "cache-high", severity: .good, category: .caching,
+            title: "\(Int(overall.rounded()))% of your context comes from the cache",
+            detail: "Little is processed twice, so there is nothing to gain here.", tag: "Cache")
+    }
+
+    private static func percent(_ part: Int, of whole: Int) -> Int {
+        whole > 0 ? Int((Double(part) / Double(whole) * 100).rounded()) : 0
+    }
+    private static func compact(_ tokens: Int) -> String { DailyBudgetPolicy.compactTokens(tokens) }
+    private static func decimal(_ value: Double) -> String {
+        String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 
     private static func configOverheadInsight(audit: ConfigAuditReport?) -> OptimizationInsight? {
@@ -231,7 +319,7 @@ public enum OptimizationAdvisor {
             id: "config-overhead",
             severity: .tip,
             category: .config,
-            title: "\(heaviest.displayName) has \(servers) MCP servers and \(skills) skills configured",
+            title: "\(heaviest.displayName) has \(servers) MCP server\(servers == 1 ? "" : "s") and \(skills) skills configured",
             detail: "Tool schemas and skill descriptions can add up to roughly \(estimate) tokens of context per session. Turning off the ones you don't use frees that space.",
             tag: "≈\(estimate)"
         )

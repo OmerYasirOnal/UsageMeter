@@ -19,6 +19,8 @@ public actor DataEngine {
     private let providerClients: [AIProvider: any ProviderUsageClient]
     private let codexDirectory: @Sendable () -> URL?
     private let statusStore: StatusStore
+    private let resolver: ProjectResolver
+    private let live = LiveUsageTracker()
 
     /// Last good status, seeded from disk so launch shows it instantly.
     private var lastStatus: ServiceStatus?
@@ -51,10 +53,12 @@ public actor DataEngine {
         codexDirectory: @escaping @Sendable () -> URL? = { nil },
         pricing: Pricing = .loadFromMainBundle(),
         calendar: Calendar = .autoupdatingCurrent,
-        claudeCodeSource: ClaudeCodeSource? = nil
+        claudeCodeSource: ClaudeCodeSource? = nil,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         self.configuration = configuration
         self.statusStore = statusStore
+        self.resolver = ProjectResolver(home: homeDirectory)
         self.statusClient = statusClient
         self.accountClient = accountClient
         self.providerClients = Dictionary(providerClients.map { ($0.provider, $0) }, uniquingKeysWith: { $1 })
@@ -119,6 +123,19 @@ public actor DataEngine {
             return
         }
         lastCodex = await codexScanner.refresh(directory, now: now)
+    }
+
+    /// The last few hours, message by message. Reads only what the logs gained
+    /// since the previous call, so a visible view can ask every few seconds.
+    public func refreshLive(now: Date = Date()) async -> [LiveEvent] {
+        let events = await live.refresh(
+            claudeRoots: isEnabled(.claude) ? configuration.projectRoots : [],
+            codexDirectory: isEnabled(.chatgpt) ? codexDirectory() : nil, now: now)
+        return events.map { event in
+            LiveEvent(at: event.at, provider: event.provider,
+                      project: event.provider == .claude ? resolver.project(forSlug: event.folder) : resolver.project(forPath: event.folder),
+                      modelID: event.modelID, usage: event.usage)
+        }
     }
 
     // MARK: - Status
@@ -206,7 +223,9 @@ public actor DataEngine {
             account: account,
             chatGPT: providers[.chatgpt],
             antigravity: providers[.antigravity],
-            lastUpdated: lastClaude?.updated
+            lastUpdated: lastClaude?.updated,
+            ledger: UsageLedger.build(claude: lastClaude?.stats.dailyByFolder ?? [], codex: lastCodex?.dailyByFolder ?? [],
+                                      resolver: resolver)
         )
     }
 }

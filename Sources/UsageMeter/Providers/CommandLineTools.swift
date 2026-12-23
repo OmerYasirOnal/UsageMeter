@@ -27,6 +27,11 @@ enum CommandLineTool {
             .map { URL(fileURLWithPath: $0) }
     }
 
+    struct Conversation: Sendable {
+        var lines: [String]
+        var until: String
+    }
+
     enum Outcome: Sendable {
         case exited(status: Int32, output: Data, errorOutput: Data)
         case timedOut
@@ -35,19 +40,27 @@ enum CommandLineTool {
 
     /// Runs a tool to completion. Output is drained while it runs: a child that
     /// writes more than the 64 KB pipe buffer would otherwise block forever.
-    static func run(_ binary: URL, _ arguments: [String], timeout: TimeInterval) async -> Outcome {
+    ///
+    /// With `conversation`, those lines are written to the tool's input, which stays
+    /// open until a line of output contains `until`; the tool is then stopped.
+    static func run(_ binary: URL, _ arguments: [String], timeout: TimeInterval,
+                    conversation: Conversation? = nil) async -> Outcome {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: runBlocking(binary, arguments, timeout: timeout))
+                continuation.resume(returning: runBlocking(binary, arguments, timeout: timeout, conversation: conversation))
             }
         }
     }
 
-    private static func runBlocking(_ binary: URL, _ arguments: [String], timeout: TimeInterval) -> Outcome {
+    private static func runBlocking(_ binary: URL, _ arguments: [String], timeout: TimeInterval,
+                                    conversation: Conversation?) -> Outcome {
         let process = Process()
         process.executableURL = binary
         process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
+        // Never the user's folders: a tool may treat its working folder as a project.
+        process.currentDirectoryURL = FileManager.default.temporaryDirectory
+        let input = Pipe()
+        process.standardInput = conversation == nil ? FileHandle.nullDevice : input
         // Script-based CLIs need their interpreter (node, bun), which sits next to them.
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = [binary.deletingLastPathComponent().path, "/opt/homebrew/bin", "/usr/local/bin",
@@ -63,6 +76,21 @@ enum CommandLineTool {
         do { try process.run() } catch {
             output.stop(); errorOutput.stop()
             return .launchFailed(error.localizedDescription)
+        }
+        if let conversation {
+            _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            try? input.fileHandleForWriting.write(contentsOf: Data((conversation.lines.joined(separator: "\n") + "\n").utf8))
+            let deadline = Date().addingTimeInterval(timeout)
+            var answer: Data?
+            while answer == nil, process.isRunning, Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.05)
+                answer = output.line(containing: conversation.until)
+            }
+            try? input.fileHandleForWriting.close()
+            process.terminate()
+            if exited.wait(timeout: .now() + 2) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+            output.stop(); errorOutput.stop()
+            return answer.map { .exited(status: 0, output: $0, errorOutput: Data()) } ?? .timedOut
         }
         if exited.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
@@ -100,6 +128,12 @@ private final class PipeCollector: Sendable {
         return buffer.withLock { $0 }
     }
 
+    /// The first complete line containing `text`, if it has arrived.
+    func line(containing text: String) -> Data? {
+        let lines = buffer.withLock { $0 }.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        return lines.dropLast().first { $0.range(of: Data(text.utf8)) != nil }.map { Data($0) }
+    }
+
     func stop() { pipe.fileHandleForReading.readabilityHandler = nil }
 }
 
@@ -118,14 +152,14 @@ struct AntigravityCLIRunner: AntigravityCommandRunning {
 }
 
 /// Starts a provider's own browser sign-in through its command-line tool
-/// (`codex login`, `agy login`). UsageMeter never sees the credentials.
+/// (`claude auth login`, `codex login`, `agy login`). UsageMeter never sees the credentials.
 enum BrowserSignIn {
     /// Returns nil on success, otherwise a message for the user.
     static func run(_ provider: AIProvider) async -> String? {
         guard let name = provider.commandLineTool, let binary = CommandLineTool.locate(name) else {
             return "\(provider.displayName)'s command-line tool wasn't found on this Mac."
         }
-        switch await CommandLineTool.run(binary, ["login"], timeout: 180) {
+        switch await CommandLineTool.run(binary, provider == .claude ? ["auth", "login"] : ["login"], timeout: 180) {
         case .exited(0, _, _):
             return nil
         case .timedOut:
@@ -144,7 +178,7 @@ extension AIProvider {
     /// The tool that can sign the user in, if this provider uses one.
     var commandLineTool: String? {
         switch self {
-        case .claude: return nil
+        case .claude: return "claude"
         case .chatgpt: return "codex"
         case .antigravity: return "agy"
         }

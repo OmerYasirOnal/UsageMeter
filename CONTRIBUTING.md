@@ -29,9 +29,8 @@ make app     # assemble UsageMeter.app
 
 ## Credentials
 
-Don't add code that reads or sends a provider's credentials. The one exception, the
-opt-in live ChatGPT query, stays in `Sources/UsageMeter/Providers/LiveChatGPTLimits.swift`
-and out of the App Store build.
+Don't add code that reads or sends a provider's credentials. Ask the provider's own
+command-line tool instead (`Sources/UsageMeter/Providers/`).
 
 ## Reporting issues
 

@@ -46,8 +46,8 @@ public enum CodexRateLimitReader {
     }
 }
 
-/// ChatGPT limits: an optional live source (direct-download build, only after
-/// the user turns it on), otherwise the local Codex snapshot.
+/// ChatGPT limits: an optional live source (Codex's own app server, direct-download
+/// build only), otherwise the local Codex snapshot.
 public struct CodexUsageClient: ProviderUsageClient {
     public let provider: AIProvider = .chatgpt
     private let codexDirectory: @Sendable () -> URL?

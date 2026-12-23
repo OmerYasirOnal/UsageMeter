@@ -154,6 +154,7 @@ public enum DailyBudgetPolicy {
         }
         let n = Double(count)
         switch count {
+        case 1_000_000_000...: return trim(n / 1_000_000_000, "B")
         case 1_000_000...: return trim(n / 1_000_000, "M")
         case 1_000...: return trim(n / 1_000, "K")
         default: return "\(count)"

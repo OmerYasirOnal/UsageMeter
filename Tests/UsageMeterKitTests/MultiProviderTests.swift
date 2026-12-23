@@ -108,49 +108,14 @@ final class MultiProviderTests: XCTestCase {
 
     // MARK: - ChatGPTUsageDecoder
 
-    func testChatGPTDecodesWhamUsageSchema() {
-        let now = Date(timeIntervalSince1970: 1_797_970_000)
-        let json = """
-        {
-          "plan_type": "plus",
-          "rate_limit": {
-            "primary_window": {
-              "used_percent": 86,
-              "limit_window_seconds": 18000,
-              "reset_at": 1797981476
-            },
-            "secondary_window": {
-              "used_percent": 90,
-              "limit_window_seconds": 604800,
-              "reset_after_seconds": 3600
-            }
-          },
-          "code_review_rate_limit": {
-            "primary_window": {
-              "used_percent": 15,
-              "reset_after_seconds": 1200
-            }
-          }
-        }
-        """
-
-        let usage = ChatGPTUsageDecoder.decode(Data(json.utf8), now: now)
-        XCTAssertNotNil(usage)
-        XCTAssertEqual(usage?.provider, .chatgpt)
+    func testChatGPTDecodesCodexAppServerReply() {
+        let json = #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":8,"windowDurationMins":300,"resetsAt":1798045332},"secondary":{"usedPercent":92,"windowDurationMins":10080,"resetsAt":1798352455},"planType":"plus"}}}"#
+        let usage = ChatGPTUsageDecoder.decodeAppServerReply(Data(json.utf8))
         XCTAssertEqual(usage?.planLabel, "Plus")
-        XCTAssertEqual(usage?.metrics.count, 3)
-
-        XCTAssertEqual(usage?.metrics[0].label, "5-Hour Limit")
-        XCTAssertEqual(usage?.metrics[0].metric.displayPercent, 86)
-        XCTAssertEqual(usage?.metrics[0].metric.resetsAt, Date(timeIntervalSince1970: 1_797_981_476))
-
-        XCTAssertEqual(usage?.metrics[1].label, "Weekly Limit")
-        XCTAssertEqual(usage?.metrics[1].metric.displayPercent, 90)
-        XCTAssertEqual(usage?.metrics[1].metric.resetsAt, now.addingTimeInterval(3600))
-
-        XCTAssertEqual(usage?.metrics[2].label, "Code Review")
-        XCTAssertEqual(usage?.metrics[2].metric.displayPercent, 15)
-        XCTAssertEqual(usage?.peakPercent, 90)
+        XCTAssertEqual(usage?.metrics.map(\.label), ["5-Hour Limit", "Weekly Limit"])
+        XCTAssertEqual(usage?.metrics.map(\.metric.percent), [8, 92])
+        XCTAssertEqual(usage?.metrics[0].metric.resetsAt, Date(timeIntervalSince1970: 1_798_045_332))
+        XCTAssertNil(ChatGPTUsageDecoder.decodeAppServerReply(Data(#"{"id":2,"error":{"code":1}}"#.utf8)))
     }
 
     func testChatGPTDecodesCodexRateLimitsShape() {
@@ -272,25 +237,6 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertNotNil(routing)
         XCTAssertEqual(routing?.severity, .action)
         XCTAssertTrue(routing?.title.contains("AGY") == true)
-    }
-
-    func testAdvisorFlagsHeavyModelMixAndLowCache() {
-        let stats = ClaudeCodeStats(
-            total: TokenUsage(inputTokens: 600_000, cacheCreationTokens: 300_000, cacheReadTokens: 300_000, outputTokens: 100_000),
-            today: .zero,
-            byModel: [
-                ModelUsage(family: .opus, usage: TokenUsage(inputTokens: 1_200_000, outputTokens: 100_000)),
-                ModelUsage(family: .sonnet, usage: TokenUsage(inputTokens: 200_000, outputTokens: 20_000))
-            ],
-            byProject: [
-                ProjectUsage(projectID: "a", displayName: "alpha", usage: TokenUsage(inputTokens: 1_300_000), sessionCount: 5),
-                ProjectUsage(projectID: "b", displayName: "beta", usage: TokenUsage(inputTokens: 200_000), sessionCount: 2)
-            ]
-        )
-        let insights = OptimizationAdvisor.analyze(snapshot: EngineSnapshot(claudeCode: stats))
-        XCTAssertTrue(insights.contains { $0.category == .models })
-        XCTAssertTrue(insights.contains { $0.category == .caching && $0.severity == .tip })
-        XCTAssertTrue(insights.contains { $0.category == .projects })
     }
 
     // MARK: - ConfigAuditScanner

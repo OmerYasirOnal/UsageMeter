@@ -4,10 +4,9 @@
 > the tension described below no longer applies. Claude limits come from the input Claude
 > Code gives to status line commands (https://code.claude.com/docs/en/statusline).
 >
-> **What is left:** "Ask ChatGPT for live limits" (GitHub/Homebrew only, off by default)
-> uses Codex's sign-in against an unofficial chatgpt.com address. OpenAI's terms have
-> **not** been reviewed for this; the setting says it may not be allowed. Review them, or
-> remove the option, before promoting it.
+> **Also removed:** the chatgpt.com query. Limits now come from the providers' own tools
+> (`claude -p "/usage"`, `codex app-server`, `agy usage`). The first is not a documented
+> interface and may change; none of their terms have been reviewed for this use.
 
 **Reviewed: 2026-07-03.** Factual extract of Anthropic's current public policies as
 they relate to UsageMeter's Source A. **This is not legal advice and not a

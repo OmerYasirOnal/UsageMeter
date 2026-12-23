@@ -60,10 +60,6 @@ struct AppSettings: Equatable {
     /// Providers the user switched on or off. Absent → shown when its tool is
     /// found on this Mac.
     var providerVisibility: [AIProvider: Bool] = [:]
-    #if !APPSTORE
-    /// Ask chatgpt.com for live limits with Codex's sign-in (off by default).
-    var liveChatGPTLimits = false
-    #endif
 
     static let `default` = AppSettings()
 
@@ -160,9 +156,6 @@ struct AppSettings: Equatable {
         for (raw, shown) in defaults.dictionary(forKey: Keys.providerVisibility) as? [String: Bool] ?? [:] {
             if let provider = AIProvider(rawValue: raw) { settings.providerVisibility[provider] = shown }
         }
-        #if !APPSTORE
-        settings.liveChatGPTLimits = defaults.bool(forKey: LiveChatGPTLimits.defaultsKey)
-        #endif
         return settings
     }
 
@@ -177,8 +170,5 @@ struct AppSettings: Equatable {
         defaults.set(showSampleData, forKey: Keys.showSampleData)
         defaults.set(Dictionary(uniqueKeysWithValues: providerVisibility.map { ($0.key.rawValue, $0.value) }),
                      forKey: Keys.providerVisibility)
-        #if !APPSTORE
-        defaults.set(liveChatGPTLimits, forKey: LiveChatGPTLimits.defaultsKey)
-        #endif
     }
 }

@@ -22,12 +22,11 @@ struct UsageMeterApp: App {
                 .environmentObject(model)
         }
 
-        // Dashboard window (placeholder in M1; built out in M3).
         Window("UsageMeter Dashboard", id: AppWindowID.dashboard) {
             DashboardView()
                 .environmentObject(model)
         }
-        .defaultSize(width: 920, height: 700)
+        .defaultSize(width: 1200, height: 800)
 
         // One-time welcome (first launch only) — a menu-bar-only app is
         // otherwise invisible the first time it opens. See WelcomeGate.

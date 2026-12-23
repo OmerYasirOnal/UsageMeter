@@ -5,7 +5,7 @@ import UsageMeterKit
 /// The popover shown when the menu-bar item is clicked.
 ///
 /// Built for a 2-second glance: one card per visible provider (limits, reset
-/// countdowns, burn-rate warnings), then today's local token usage.
+/// countdowns, burn-rate warnings), then where today's tokens went.
 struct MenuBarContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -30,6 +30,7 @@ struct MenuBarContentView: View {
                     limitBanner
                     ProviderNoticeView()
                     headroomBanner
+                    usageCard
                     ForEach(model.visibleProviders.filter(hasCard)) { providerCard($0) }
 
                     // When there is no Claude account session metric, show the local
@@ -39,7 +40,6 @@ struct MenuBarContentView: View {
                         blockHeroCard(block)
                     }
 
-                    claudeCodeCard
                 }
                 .padding(14)
             }
@@ -65,6 +65,7 @@ struct MenuBarContentView: View {
                 try? await Task.sleep(for: .seconds(AppSettings.minimumIntervalSeconds))
             }
         }
+        .task { await model.followLive() }
         .onAppear { folderGranted = ClaudeFolderAccess.isGranted }
     }
 
@@ -239,41 +240,61 @@ struct MenuBarContentView: View {
             + (Formatting.resetDescription(to: metric.resetsAt).map { ", resets \($0)" } ?? ""))
     }
 
-    // MARK: - Local Token Summary (Claude Code + Codex)
+    // MARK: - Where the tokens go
 
-    private var claudeCodeCard: some View {
-        let cc = model.snapshot.claudeCode
-        let codex = model.snapshot.codexLocal
-        let combinedToday = cc.today.totalTokens + (codex?.today.totalTokens ?? 0)
-        let combinedSessions = cc.sessionCount + (codex?.sessionCount ?? 0)
-        return VStack(alignment: .leading, spacing: 6) {
+    /// What is running now, then today's projects.
+    private var usageCard: some View {
+        let today = DayWindow(count: 1)
+        let entries = model.snapshot.ledger.within(today).filter { model.isVisible($0.provider) }
+        let projects = entries.grouped(by: .project)
+        let total = UsageTotals(entries).usage.totalTokens
+        return VStack(alignment: .leading, spacing: 7) {
             HStack {
-                SectionLabel(text: codex?.hasData == true ? "Local Usage · Today" : "Claude Code · Today")
+                SectionLabel(text: "Today")
                 Spacer()
                 #if APPSTORE
                 statusIncidentRow
                 #endif
-                Text(Formatting.tokens(combinedToday))
-                    .font(.callout.weight(.semibold))
-                    .monospacedDigit()
+                Text(Formatting.tokens(total)).font(.callout.weight(.semibold)).monospacedDigit()
             }
-            if cc.recordCount == 0 && (codex?.hasData != true) {
+            if model.snapshot.ledger.isEmpty {
                 emptyState
             } else {
-                if let codex, codex.hasData {
-                    Text("Claude Code \(Formatting.tokens(cc.today.totalTokens)) · Codex \(Formatting.tokens(codex.today.totalTokens))")
-                        .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
-                } else {
-                    let todayModels = DashboardMetrics.todayModelUsage(cc.dailyByModel)
-                    if !todayModels.isEmpty {
-                        Text(todayModels.prefix(3)
-                            .map { "\($0.family.displayName) \(Formatting.tokens($0.usage.totalTokens))" }
-                            .joined(separator: " · "))
-                            .font(.caption2).foregroundStyle(.secondary)
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let active = LiveUsage.active(model.live, now: context.date)
+                    if !active.isEmpty {
+                        HStack(spacing: 5) {
+                            Image(systemName: "bolt.fill").foregroundStyle(Theme.ok)
+                            Text(active.prefix(2).map(\.item.name).joined(separator: ", ") + (active.count > 2 ? " +\(active.count - 2)" : ""))
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(Formatting.tokens(LiveUsage.rate(model.live, now: context.date)))/min").monospacedDigit()
+                        }
+                        .font(.caption.weight(.medium))
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                Text("\(combinedSessions) \(combinedSessions == 1 ? "session" : "sessions") · \(Formatting.tokens(cc.total.totalTokens + (codex?.total.totalTokens ?? 0))) in the logs on this Mac")
-                    .font(.caption2).foregroundStyle(.secondary)
+                ForEach(projects.prefix(4)) { group in
+                    let tokens = group.totals.usage.totalTokens
+                    VStack(spacing: 3) {
+                        HStack {
+                            Text(group.item.name).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Text(Formatting.tokens(tokens)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        .font(.caption)
+                        UsageBar(percent: Double(tokens) / Double(max(1, projects[0].totals.usage.totalTokens)) * 100,
+                                 color: Theme.data, height: 4, showsThresholdTicks: false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if projects.isEmpty {
+                    Text("Nothing used yet today.").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(entries.grouped(by: .model).prefix(3).map { "\($0.item.name) \(Formatting.tokens($0.totals.usage.totalTokens))" }
+                        .joined(separator: " · "))
+                        .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .popoverCard()

@@ -3,7 +3,7 @@ import Foundation
 /// Token analytics from local Codex CLI session logs
 /// (`~/.codex/sessions/**/rollout-*.jsonl`).
 ///
-/// Privacy hard rule: reads ONLY `session_meta.timestamp`, `turn_context.model`,
+/// Privacy hard rule: reads ONLY `session_meta.timestamp`/`cwd` (the project folder), `turn_context.model`,
 /// `timestamp`, and the numeric `token_count` fields. Never prompts, tool
 /// arguments, or message content.
 ///
@@ -18,12 +18,14 @@ public final class CodexUsageTracker: @unchecked Sendable {
         var parsedLines = 0
         var currentModel = "codex"
         var startedAt: Date?
+        /// Working folder, to attribute the session to a project.
+        var folder = ""
         var lastCumulativeTotal = -1
         var buckets: [DayExactModelUsage] = []
     }
 
     struct Cache: Codable, Equatable {
-        static let currentVersion = 1
+        static let currentVersion = 2
         var version = Cache.currentVersion
         var timeZone: String
         /// Keyed by rollout name (stable across compression and archiving).
@@ -93,7 +95,9 @@ public final class CodexUsageTracker: @unchecked Sendable {
 
     // MARK: - Parsing
 
-    private func parse(_ url: URL, stamp: FileStamp, resuming previous: SessionState?) -> SessionState {
+    /// `onUsage` also reports each new reading with its time and model.
+    func parse(_ url: URL, stamp: FileStamp, resuming previous: SessionState?,
+               onUsage: (Date, String, TokenUsage) -> Void = { _, _, _ in }) -> SessionState {
         var state: SessionState
         if let previous, stamp.size > previous.stamp.size {
             state = previous
@@ -120,6 +124,7 @@ public final class CodexUsageTracker: @unchecked Sendable {
 
             switch object["type"] as? String {
             case "session_meta":
+                if state.folder.isEmpty { state.folder = payload["cwd"] as? String ?? "" }
                 if state.startedAt == nil {
                     state.startedAt = timestamps.date(from: payload["timestamp"] as? String) ?? timestamp
                 }
@@ -136,8 +141,9 @@ public final class CodexUsageTracker: @unchecked Sendable {
                 // is counted there.
                 if let startedAt = state.startedAt, timestamp < startedAt.addingTimeInterval(-1) { return }
                 guard let usage = Self.usage(info["last_token_usage"]), usage.totalTokens > 0 else { return }
-                accumulator.add(day: self.day(timestamp),
-                                modelID: ModelDisplayName.normalizeID(state.currentModel), usage: usage)
+                let modelID = ModelDisplayName.normalizeID(state.currentModel)
+                accumulator.add(day: self.day(timestamp), modelID: modelID, usage: usage)
+                onUsage(timestamp, modelID, usage)
             default:
                 break
             }
@@ -176,7 +182,10 @@ public final class CodexUsageTracker: @unchecked Sendable {
         var byDay: [String: TokenUsage] = [:]
         var byModel: [String: (usage: TokenUsage, count: Int)] = [:]
         var daily = DayExactModelAccumulator()
-        for bucket in cache.sessions.values.flatMap(\.buckets) {
+        var folders = DayFolderAccumulator()
+        for (session, bucket) in cache.sessions.values.flatMap({ s in s.buckets.map { (s, $0) } }) {
+            folders.add(day: bucket.day, folder: session.folder, modelID: bucket.modelID,
+                        usage: bucket.usage, responses: bucket.recordCount)
             total += bucket.usage
             records += bucket.recordCount
             byDay[bucket.day, default: .zero] += bucket.usage
@@ -197,7 +206,8 @@ public final class CodexUsageTracker: @unchecked Sendable {
             sessionCount: cache.sessions.count,
             recordCount: records,
             dailyByExactModel: daily.buckets,
-            unreadableSessionCount: unreadable
+            unreadableSessionCount: unreadable,
+            dailyByFolder: folders.buckets
         )
     }
 

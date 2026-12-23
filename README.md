@@ -4,13 +4,13 @@
 
 <h1 align="center">UsageMeter</h1>
 
-A small **native macOS menu-bar app** that shows how much of your AI coding
-limits you have used, before you run into them. Free, open source, private.
+A small **native macOS menu-bar app** that shows where your AI coding usage goes,
+and how close you are to your limits. Free, open source, private.
 
 | | Limits | Token history |
 |---|---|---|
-| **Claude** | 5-hour and weekly, from Claude Code's own status line | Claude Code logs |
-| **ChatGPT** | 5-hour and weekly, from Codex's logs | Codex logs |
+| **Claude** | 5-hour and weekly, from Claude Code | Claude Code logs |
+| **ChatGPT** | 5-hour and weekly, from Codex | Codex logs |
 | **AGY** | 5-hour and weekly, from the `agy` command | none available |
 
 Plus a badge from Claude's public status page. A provider appears when its tool is
@@ -62,23 +62,29 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
   today's tokens next to it.
 - **Popover**: every limit with its reset time, a warning when your pace would reach
   a limit before it resets, and today's tokens.
-- **Dashboard**: usage history with a day-end forecast, exact model versions, token
-  composition, projects, a 12-month heatmap, and your MCP servers and skills.
+- **Daily log**: tokens per day, split by project or exact model. Click a day, project or
+  model to see what it was spent on.
+- **Live**: which projects and models are using tokens right now, and how fast.
+- **Heatmap and compare**: every project by day, this period against the one before, and
+  two projects or two models side by side.
+- **Insights**: what fills a limit, what changed, long contexts, unusual days, and what to
+  try next. They are computed on your Mac, without a model call.
 - **Notifications** at 75% and 90%, on a pace that is too fast, and on a daily token
   budget you set.
 - **Export** to CSV or PNG, and stats-only `.umteam` files a team lead can combine
   without a server.
 
-## Connecting Claude
+## Connecting your accounts
 
-Claude Code passes your current limits to its
-[status line](https://code.claude.com/docs/en/statusline). **Connect Claude Code**
-adds a small command to `~/.claude/settings.json` that saves those percentages to a
-local file. If you already have a status line, it keeps working. **Disconnect**
-(Settings › Accounts) puts everything back.
+There is nothing to connect if you already use the tools: UsageMeter asks `claude`,
+`codex` and `agy` for your limits, whether you work in a terminal, an editor or a
+desktop app. If you are signed out, the app offers that tool's own browser sign-in.
 
-Limits are available on Pro and Max plans, after the first reply in a terminal
-session, and are as recent as your last Claude Code use.
+Claude limits need a paid plan and Claude Code 2.1.352 or later. With an older
+version, **Connect Claude Code** uses its
+[status line](https://code.claude.com/docs/en/statusline) instead: it adds a small
+command to `~/.claude/settings.json`, keeps the status line you have, and can be removed
+in Settings › Accounts.
 
 ## Which build?
 
@@ -122,17 +128,10 @@ UsageMeter connects to the network only for:
 
 - `status.claude.com`: the public status page.
 - `api.github.com`: a once-a-day check for a new version (not in the App Store build).
-- `chatgpt.com`: **only if you turn on** "Ask ChatGPT for live limits". See below.
 
-The `agy` command makes its own connection to Google when it is asked for limits.
+The `claude`, `codex` and `agy` tools make their own connections when UsageMeter asks
+them for your limits. UsageMeter never reads their sign-ins.
 Full policy: [`PRIVACY.md`](PRIVACY.md).
-
-### Live ChatGPT limits (off by default)
-
-Codex's logs only know your limits as of the last time you used Codex. If you turn
-this option on, UsageMeter uses the sign-in Codex saved in `~/.codex/auth.json` to ask
-chatgpt.com for the current percentages. That address is unofficial, it may stop
-working, and OpenAI's terms may not allow it, so it is your choice.
 
 ## FAQ
 

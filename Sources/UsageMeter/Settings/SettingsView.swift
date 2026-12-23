@@ -388,13 +388,7 @@ private struct AccountSettingsTab: View {
             .fixedSize(horizontal: false, vertical: true)
         #if !APPSTORE
         if provider == .claude, model.tools.bridge == .installed {
-            Button("Disconnect Claude Code") { Task { await model.setClaudeConnected(false) } }
-        }
-        if provider == .chatgpt {
-            Toggle("Ask ChatGPT for live limits", isOn: $model.settings.liveChatGPTLimits)
-            Text("Off by default. When on, UsageMeter uses the sign-in Codex saved on this Mac to ask chatgpt.com for your usage percentages. This is an unofficial address that may stop working, and OpenAI's terms may not allow it.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Button("Remove from Claude Code's Status Line") { Task { await model.setClaudeConnected(false) } }
         }
         #endif
     }
@@ -405,10 +399,14 @@ private struct AccountSettingsTab: View {
             #if APPSTORE
             return "Tokens come from Claude Code's session logs on this Mac."
             #else
-            return "Limits come from Claude Code's status line and tokens from its session logs, both on this Mac. Your Claude sign-in is never read."
+            return "Limits come from Claude Code itself (its /usage command) and tokens from its session logs on this Mac. Your Claude sign-in is never read."
             #endif
         case .chatgpt:
+            #if APPSTORE
             return "Limits and tokens come from Codex's session logs on this Mac, so they are as recent as your last Codex use."
+            #else
+            return "Limits come from Codex itself and tokens from its session logs on this Mac. Your ChatGPT sign-in is never read."
+            #endif
         case .antigravity:
             return "Limits come from the agy command (agy usage)."
         }

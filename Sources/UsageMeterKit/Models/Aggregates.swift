@@ -135,6 +135,8 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
     public var dailyByModel: [DayModelUsage]
     /// Per-day buckets by exact model version (range-scoped Models tab).
     public var dailyByExactModel: [DayExactModelUsage]
+    /// Per-day buckets by project folder and exact model.
+    public var dailyByFolder: [DayFolderUsage]
 
     public init(
         total: TokenUsage = .zero,
@@ -151,7 +153,8 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
         activeBlock: UsageBlock? = nil,
         intradayProfile: IntradayProfile? = nil,
         dailyByModel: [DayModelUsage] = [],
-        dailyByExactModel: [DayExactModelUsage] = []
+        dailyByExactModel: [DayExactModelUsage] = [],
+        dailyByFolder: [DayFolderUsage] = []
     ) {
         self.total = total
         self.totalEstimatedCost = totalEstimatedCost
@@ -168,6 +171,7 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
         self.intradayProfile = intradayProfile
         self.dailyByModel = dailyByModel
         self.dailyByExactModel = dailyByExactModel
+        self.dailyByFolder = dailyByFolder
     }
 
     public static let empty = ClaudeCodeStats()

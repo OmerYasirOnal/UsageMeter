@@ -30,15 +30,17 @@ developer receives nothing about you. Your usage data stays on your Mac.</strong
   logs</strong> (<code>~/.codex/sessions</code>): token counts, model names, timestamps, request IDs,
   and the project folder. These files also contain your conversations; UsageMeter
   <strong>never keeps or shows message content</strong>.</li>
-<li><strong>Limits</strong>: the percentages and reset times that Claude Code's status line, Codex's
-  logs, and the <code>agy usage</code> command report.</li>
+<li><strong>Limits</strong>: the percentages and reset times that Claude Code, Codex and AGY report
+  when UsageMeter asks their own command-line tools (or that they saved in local files).
+  UsageMeter never reads your sign-in to any of them.</li>
 <li><strong>MCP servers and skills</strong> (not in the App Store build): server names and the number
   of skills, read from your Claude, Codex, and AGY settings when you open that tab.</li>
 </ul>
 <h2>What UsageMeter changes</h2>
-<p>Only if you click <strong>Connect Claude Code</strong>: it adds a command to the status line in
+<p>Only if you click <strong>Connect Claude Code</strong> (offered when Claude Code can't be asked
+directly): it adds a command to the status line in
 <code>~/.claude/settings.json</code> that saves your limit percentages to a file in <code>~/.claude</code>.
-<strong>Disconnect</strong> removes it and restores what you had.</p>
+<strong>Remove from Claude Code's Status Line</strong> removes it and restores what you had.</p>
 <h2>Where data is stored</h2>
 <p>Caches with the items above are in <code>~/Library/Application Support/UsageMeter/</code>, or in
 the app's own container for the App Store build. They include project folder paths,
@@ -48,11 +50,9 @@ stored a claude.ai sign-in; version 1.4 erases it the first time it runs.</p>
 <ul>
 <li><code>status.claude.com</code>: the public status page.</li>
 <li><code>api.github.com</code>: a daily check for a new version. Not in the App Store build.</li>
-<li><code>chatgpt.com</code>: <strong>off by default, not in the App Store build.</strong> If you turn on "Ask
-  ChatGPT for live limits", UsageMeter reads the sign-in token Codex keeps in
-  <code>~/.codex/auth.json</code> and sends it to chatgpt.com, and nowhere else, to get your
-  usage percentages. The token is never stored or logged.</li>
 </ul>
+<p>The <code>claude</code>, <code>codex</code> and <code>agy</code> tools make their own connections to Anthropic, OpenAI
+and Google when UsageMeter asks them for your limits. Not in the App Store build.</p>
 <p>As with any connection, these sites see your IP address. The <code>agy</code>, <code>codex</code>, and
 browser sign-ins you start yourself are handled by those companies' own tools.</p>
 <h2>Files you export</h2>

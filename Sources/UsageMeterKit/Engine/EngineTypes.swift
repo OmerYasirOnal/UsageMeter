@@ -30,6 +30,8 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var chatGPT: ProviderUsage?
     public var antigravity: ProviderUsage?
     public var lastUpdated: Date?
+    /// Every day × project × model bucket of all local logs.
+    public var ledger: [UsageEntry]
 
     public init(
         claudeCode: ClaudeCodeStats = .empty,
@@ -38,7 +40,8 @@ public struct EngineSnapshot: Sendable, Equatable {
         account: AccountUsage? = nil,
         chatGPT: ProviderUsage? = nil,
         antigravity: ProviderUsage? = nil,
-        lastUpdated: Date? = nil
+        lastUpdated: Date? = nil,
+        ledger: [UsageEntry] = []
     ) {
         self.claudeCode = claudeCode
         self.codexLocal = codexLocal
@@ -47,6 +50,7 @@ public struct EngineSnapshot: Sendable, Equatable {
         self.chatGPT = chatGPT
         self.antigravity = antigravity
         self.lastUpdated = lastUpdated
+        self.ledger = ledger
     }
 
     /// Additional providers (ChatGPT, AGY) that currently have at least one metric.

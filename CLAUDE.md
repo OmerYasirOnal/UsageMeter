@@ -13,9 +13,9 @@ failure in one never affects the others.
 
 | Source | Where it comes from | Code |
 |---|---|---|
-| Claude limits | `~/.claude/usagemeter-limits.json`, written by our status line command, or a user script's `.statusline-limits.json` | `StatusLineBridge`, `LocalClaudeLimitsClient` |
+| Claude limits | Claude Code's own `/usage` (`claude -p`, app target); fallback: the file its status line saves | app-side `ClaudeCLILimits`, `ClaudeUsageReport`, `LocalClaudeLimitsClient`, `StatusLineBridge` |
 | Claude Code tokens | `~/.claude/projects/**/*.jsonl` | `ClaudeCodeSource` and its pipeline |
-| ChatGPT limits | newest `rate_limits` in Codex's session logs; optional live query | `CodexUsageClient`, app-side `LiveChatGPTLimits` |
+| ChatGPT limits | `codex app-server` (`account/rateLimits/read`); fallback: newest `rate_limits` in its logs | app-side `CodexAppServer`, `CodexUsageClient` |
 | Codex tokens | `~/.codex/sessions` | `CodexUsageTracker` |
 | AGY limits | `agy usage --json` | `LiveAntigravityUsageClient`, app-side `AntigravityCLIRunner` |
 | Claude status | `status.claude.com` | `StatusClient` |
@@ -23,25 +23,32 @@ failure in one never affects the others.
 Rules that came out of the 1.4 review:
 
 - **Never use Claude's own credentials** (Keychain, cookies, OAuth tokens). Limits come
-  from the documented status line input, `rate_limits.*` (percentages are 0-100).
+  from the providers' own tools. `claude -p "/usage"` is undocumented: it runs only on
+  versions checked to answer without a model call, and stops if one ever happens.
+- The status line does not run in the Claude desktop app, so it is only a fallback.
 - **`StatusLineBridge` edits the user's `settings.json`**: only on a click, only the
   `statusLine` key, keeping their previous command and a backup, and undoable.
-- **The live ChatGPT query is opt-in and off by default.** It uses Codex's token against
-  an unofficial chatgpt.com address; it must stay in the app target under
-  `#if !APPSTORE`, go to that one host, and never store or log the token.
 - Never run a provider's *logout*: it would sign the user out of their own tools.
 - A limit whose window has reset is dropped, not shown; older readings show "as of".
 
 `APPSTORE` is defined for the Xcode app target only, **not for `UsageMeterKit`**. It
-leaves out command-line tools, the live query, the status line setup and the config audit.
+leaves out command-line tools, the status line setup and the config audit.
 
 ## Privacy hard rule (state it in UI + README)
 
 **Never keep or show conversation text.** The Claude parser decodes only `type`,
 `isSidechain`, `requestId`/`uuid`, `timestamp`, `message.model`, `message.usage.*`; the
-Codex reader only token counts, model, and rate limits. `UsageRecord` has no field that
+Codex reader only token counts, model, working folder, and rate limits. `UsageRecord` has no field that
 could hold content. Caches (`~/Library/Application Support/UsageMeter/`) contain
 project paths, including the user name, and never leave the machine.
+
+## Purpose
+
+Answer "on which day, for which project, with which model, how much?" and warn before
+a limit. `snapshot.ledger` (`UsageLedger`) is the one source for such views;
+`ProjectResolver` folds worktrees and subfolders into their repository. The UI shows tokens only,
+never dollar amounts. `LiveUsageTracker` answers the same for the last 5 hours, in memory.
+Replies are not comparable between Claude Code and Codex, which logs smaller steps.
 
 ## Layout
 
@@ -51,6 +58,7 @@ project paths, including the user name, and never leave the machine.
     `Engine/` `DataEngine`, dashboard metrics, notifications, update check, advisor.
   - `Models/ProviderLimits.swift` gives every provider one shape: `snapshot.limits(for:)`.
 - `Sources/UsageMeter/`: SwiftUI shell. `AppModel` bridges to the engine;
+  `Dashboard/DashboardState.swift` holds the sections, filters and shared pieces;
   `AppModel+Providers.swift` decides visibility and state per provider; `ProviderViews.swift`
   has the shared setup view; `Providers/` holds everything `#if !APPSTORE`.
 - `Tests/UsageMeterKitTests/`: fixtures and mocks, no network or real user data.

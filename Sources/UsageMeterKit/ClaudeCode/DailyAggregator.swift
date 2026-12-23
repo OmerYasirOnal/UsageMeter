@@ -62,6 +62,7 @@ public struct DailyAggregator: @unchecked Sendable {
         var byDay: [String: TokenUsage] = [:]
         var byDayFamily: [String: [ModelFamily: TokenUsage]] = [:]
         var byDayExact = DayExactModelAccumulator()
+        var byDayFolder = DayFolderAccumulator()
 
         for record in unique {
             let family = record.family
@@ -80,6 +81,7 @@ public struct DailyAggregator: @unchecked Sendable {
             byDay[day, default: .zero] += record.usage
             byDayFamily[day, default: [:]][family, default: .zero] += record.usage
             byDayExact.add(day: day, modelID: exactID, usage: record.usage)
+            byDayFolder.add(day: day, folder: record.projectID, modelID: exactID, usage: record.usage)
 
             if day == todayString {
                 today += record.usage
@@ -170,7 +172,8 @@ public struct DailyAggregator: @unchecked Sendable {
             activeBlock: activeBlock,
             intradayProfile: IntradayProfile.compute(records: unique, now: now, calendar: calendar),
             dailyByModel: dailyByModel,
-            dailyByExactModel: byDayExact.buckets
+            dailyByExactModel: byDayExact.buckets,
+            dailyByFolder: byDayFolder.buckets
         )
     }
 }

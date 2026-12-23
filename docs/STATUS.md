@@ -8,17 +8,24 @@ _Last updated: 2026-12-23. Read this first when resuming in a new session._
 On branch `feat/multi-provider-chatgpt-agy`. VERSION and project.yml say 1.4.0 / 12;
 nothing has been published.
 
-- Claude limits now come from Claude Code's documented status line input. The embedded
+- Limits come from the providers' own tools (`claude -p "/usage"`, `codex app-server`,
+  `agy usage`); the status line and Codex logs are fallbacks. The status line alone was
+  not enough: it does not run in the Claude desktop app. The embedded
   claude.ai login, cookie replay, Keychain and OAuth code are gone; the old session is
   erased on first launch.
 - ChatGPT (Codex) and AGY are first-class: per-provider state, on/off switches, setup help.
 - Subagent tokens are counted, so totals are higher than in 1.3.
-- The live ChatGPT query is opt-in and off by default.
+- The dashboard is built on `snapshot.ledger` (day × project × model for Claude and Codex):
+  Daily Log (main), Live, Heatmap, Compare, Insights, Limits. Tokens only, no dollar
+  amounts, by Yasir's choice.
+- `LiveUsageTracker` reads the log tails every 5 s while a view is open and keeps the
+  last 5 hours in memory only.
 - Release builds are universal (Apple silicon and Intel).
 
 Before releasing:
-- [ ] Click through the real app once: Connect/Disconnect Claude Code, sign-in buttons,
+- [ ] Click through the real app once: sign-in buttons,
       notifications, exports (checked so far: tests, both builds, rendered screens).
+- [ ] Retake `docs/screenshots/*`: they show the old dashboard.
 - [ ] App Store: retake the 2880×1800 screenshots, paste the new listing text, and test
       the sandboxed build with both folder grants.
 - [ ] Decide whether the old Firebase project is still running and should be deleted.

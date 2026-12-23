@@ -11,6 +11,8 @@ enum LegacySessionCleanup {
 
     static func runOnce(defaults: UserDefaults = .standard) async {
         guard !defaults.bool(forKey: doneKey) else { return }
+        // WebKit's static data store calls crash until a data store has been created.
+        _ = WKWebsiteDataStore.nonPersistent()
         if await WKWebsiteDataStore.allDataStoreIdentifiers.contains(storeIdentifier) {
             do { try await WKWebsiteDataStore.remove(forIdentifier: storeIdentifier) } catch { return }  // retry next launch
         }

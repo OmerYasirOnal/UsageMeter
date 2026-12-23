@@ -1,7 +1,6 @@
 import Foundation
 
-/// Decodes ChatGPT usage responses (`chatgpt.com/backend-api/wham/usage` and
-/// Codex `rate_limits` payloads) into a normalized `ProviderUsage`.
+/// Decodes Codex `rate_limits` payloads (session logs and app server) into a normalized `ProviderUsage`.
 ///
 /// Privacy hard rule: reads only usage percentages, window durations, reset
 /// timestamps, and plan type. Never reads prompts or message content.
@@ -16,31 +15,10 @@ public enum ChatGPTUsageDecoder {
 
         var metrics: [ProviderLimitMetric] = []
 
-        // Shape 1: chatgpt.com/backend-api/wham/usage
-        // { "plan_type": "plus", "rate_limit": { "primary_window": {...}, "secondary_window": {...} },
-        //   "code_review_rate_limit": { "primary_window": {...} } }
-        if let rateLimit = root["rate_limit"] as? [String: Any] {
-            if let primary = rateLimit["primary_window"] as? [String: Any],
-               let parsed = parseWindow(primary, defaultID: "chatgpt-primary", defaultLabel: "5-Hour Limit", now: now) {
-                metrics.append(parsed)
-            }
-            if let secondary = rateLimit["secondary_window"] as? [String: Any],
-               let parsed = parseWindow(secondary, defaultID: "chatgpt-secondary", defaultLabel: "Weekly Limit", now: now) {
-                metrics.append(parsed)
-            }
-        }
-
-        // Optional code review bucket on wham/usage.
-        if let codeReview = root["code_review_rate_limit"] as? [String: Any],
-           let primary = codeReview["primary_window"] as? [String: Any],
-           let parsed = parseWindow(primary, defaultID: "chatgpt-code-review", defaultLabel: "Code Review", now: now) {
-            metrics.append(parsed)
-        }
-
-        // Shape 2: Codex session rate_limits object
+        // Codex session rate_limits object
         // { "plan_type": "plus", "primary": { "used_percent": 86, "window_minutes": 300, "resets_at": 1797981476 },
         //   "secondary": { "used_percent": 90, "window_minutes": 10080, "resets_at": 1798352455 } }
-        if metrics.isEmpty {
+        do {
             let container = (root["rate_limits"] as? [String: Any]) ?? root
             if let primary = container["primary"] as? [String: Any],
                let parsed = parseWindow(primary, defaultID: "chatgpt-primary", defaultLabel: "5-Hour Limit", now: now) {
@@ -59,6 +37,21 @@ public enum ChatGPTUsageDecoder {
             metrics: metrics,
             fetchedAt: now
         )
+    }
+
+    /// The reply of Codex's app server to `account/rateLimits/read`. Same content as
+    /// the session logs, in camel case.
+    public static func decodeAppServerReply(_ line: Data, now: Date = Date()) -> ProviderUsage? {
+        guard let root = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              let limits = (root["result"] as? [String: Any])?["rateLimits"] as? [String: Any] else { return nil }
+        var payload: [String: Any] = [:]
+        payload["plan_type"] = limits["planType"] as? String
+        for key in ["primary", "secondary"] {
+            guard let window = limits[key] as? [String: Any] else { continue }
+            payload[key] = ["used_percent": window["usedPercent"], "window_minutes": window["windowDurationMins"],
+                            "resets_at": window["resetsAt"]].compactMapValues { $0 }
+        }
+        return (try? JSONSerialization.data(withJSONObject: payload)).flatMap { decode($0, now: now) }
     }
 
     private static func parseWindow(

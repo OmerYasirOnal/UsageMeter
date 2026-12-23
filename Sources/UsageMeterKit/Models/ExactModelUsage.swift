@@ -91,6 +91,8 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
     /// Sessions the provider's CLI has compressed before UsageMeter could read
     /// them; their tokens are missing from the totals and the UI says so.
     public var unreadableSessionCount: Int
+    /// Per-day buckets by working folder and exact model.
+    public var dailyByFolder: [DayFolderUsage]
 
     public init(
         provider: AIProvider,
@@ -101,10 +103,12 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
         sessionCount: Int = 0,
         recordCount: Int = 0,
         dailyByExactModel: [DayExactModelUsage] = [],
-        unreadableSessionCount: Int = 0
+        unreadableSessionCount: Int = 0,
+        dailyByFolder: [DayFolderUsage] = []
     ) {
         self.dailyByExactModel = dailyByExactModel
         self.unreadableSessionCount = unreadableSessionCount
+        self.dailyByFolder = dailyByFolder
         self.provider = provider
         self.total = total
         self.today = today
