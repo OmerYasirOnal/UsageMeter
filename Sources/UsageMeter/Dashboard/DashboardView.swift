@@ -9,7 +9,6 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
     case models = "Models"
     case projects = "Projects & Activity"
     case context = "Context & Setup"
-    case share = "Share Studio"
 
     var id: String { rawValue }
 
@@ -19,7 +18,6 @@ private enum DashboardSection: String, CaseIterable, Identifiable {
         case .models:   return "cpu"
         case .projects: return "folder"
         case .context:  return "wrench.and.screwdriver"
-        case .share:    return "square.and.arrow.up.on.square"
         }
     }
 }
@@ -209,8 +207,6 @@ struct DashboardView: View {
                             projectsContent
                         case .context:
                             contextContent
-                        case .share:
-                            ShareStudioView(snapshot: model.snapshot)
                         }
 
                         footer
@@ -666,14 +662,6 @@ struct DashboardView: View {
                         .foregroundStyle(Theme.providerColor(best.0))
                     }
                     Spacer()
-                    Button {
-                        section = .share
-                    } label: {
-                        Label("Share Card", systemImage: "square.and.arrow.up")
-                            .font(.caption.weight(.medium))
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
 
                 HStack(spacing: 16) {
@@ -821,41 +809,52 @@ struct DashboardView: View {
     private var connectProvidersStrip: some View {
         let missingClaude = (scope == .all || scope == .claude) && model.snapshot.account?.hasAnyMetric != true
         let missingChatGPT = (scope == .all || scope == .chatgpt) && model.snapshot.chatGPT?.hasAnyMetric != true
-        if missingClaude || missingChatGPT {
-            HStack(spacing: 12) {
-                Text("Connect accounts for live limits:")
-                    .font(.caption).foregroundStyle(.secondary)
-                if missingClaude {
-                    Button {
-                        openWindow(id: AppWindowID.accountLogin)
-                        NSApp.activate(ignoringOtherApps: true)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Theme.providerColor(.claude)).frame(width: 7, height: 7)
-                            Text("Sign in to Claude")
-                        }
+        let missingAGY = (scope == .all || scope == .antigravity) && model.snapshot.antigravity?.hasAnyMetric != true
+        if missingClaude || missingChatGPT || missingAGY {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Text("Connect accounts in your browser:")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if missingClaude {
+                        browserConnectButton(.claude)
                     }
-                    .controlSize(.small)
-                }
-                if missingChatGPT {
-                    Button {
-                        openWindow(id: AppWindowID.chatgptLogin)
-                        NSApp.activate(ignoringOtherApps: true)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Theme.providerColor(.chatgpt)).frame(width: 7, height: 7)
-                            Text("Sign in to ChatGPT")
-                        }
+                    if missingChatGPT {
+                        browserConnectButton(.chatgpt)
                     }
-                    .controlSize(.small)
+                    if missingAGY {
+                        browserConnectButton(.antigravity)
+                    }
+                    Spacer()
                 }
-                Spacer()
+                if let notice = model.authNotice {
+                    Text(notice)
+                        .font(.caption2)
+                        .foregroundStyle(Theme.warning)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(Color(nsColor: .quaternarySystemFill),
                         in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
         }
+    }
+
+    private func browserConnectButton(_ provider: AIProvider) -> some View {
+        Button {
+            Task { await model.signInInBrowser(provider) }
+        } label: {
+            HStack(spacing: 5) {
+                if model.signingInProvider == provider {
+                    ProgressView().controlSize(.mini)
+                    Text("Opening Browser…")
+                } else {
+                    Circle().fill(Theme.providerColor(provider)).frame(width: 7, height: 7)
+                    Text("Sign in to \(provider.displayName) (Browser)")
+                }
+            }
+        }
+        .controlSize(.small)
+        .disabled(model.signingInProvider != nil)
     }
     #endif
 

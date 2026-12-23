@@ -32,6 +32,7 @@ struct MenuBarContentView: View {
 
                     #if !APPSTORE
                     if let banner = globalLimitBanner { banner }
+                    if let notice = model.authNotice { authNoticeBanner(notice) }
                     if let best = bestAvailableBanner { best }
                     claudeProviderCard
                     chatGPTProviderCard
@@ -202,24 +203,60 @@ struct MenuBarContentView: View {
         }
     }
 
+    private func authNoticeBanner(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle.fill")
+                .foregroundStyle(Theme.accent)
+                .font(.caption)
+            Text(text)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button {
+                model.authNotice = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(9)
+        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func browserAuthAction(for provider: AIProvider, connected: Bool) -> some View {
+        if model.signingInProvider == provider {
+            HStack(spacing: 5) {
+                ProgressView().controlSize(.mini)
+                Text("Opening Browser…")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        } else if connected {
+            Button("Sign Out") { Task { await model.signOut(provider) } }
+                .buttonStyle(.borderless)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .disabled(model.signingInProvider != nil)
+        } else {
+            Button("Sign In in Browser") { Task { await model.signInInBrowser(provider) } }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .disabled(model.signingInProvider != nil)
+        }
+    }
+
     private var claudeProviderCard: some View {
         providerCard(.claude, subtitle: nil, trailing: {
             HStack(spacing: 8) {
                 statusIncidentRow
-                if model.accountAuth.isAuthenticated {
-                    Button("Sign Out") { Task { await model.logOut() } }
-                        .buttonStyle(.borderless)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else if model.snapshot.account?.hasAnyMetric == true {
-                    Text("Claude Code")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                } else {
-                    Button("Sign In") { openLogin() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                }
+                browserAuthAction(
+                    for: .claude,
+                    connected: model.hasLocalClaudeOAuth || model.snapshot.account?.hasAnyMetric == true
+                )
             }
         }) {
             if let account = model.snapshot.account, account.hasAnyMetric {
@@ -244,7 +281,7 @@ struct MenuBarContentView: View {
                     }
                 }
             } else {
-                Text("Sign in to track 5-hour session and weekly limits.")
+                Text("Sign in via your default browser to sync 5-hour and weekly limits.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -253,20 +290,10 @@ struct MenuBarContentView: View {
 
     private var chatGPTProviderCard: some View {
         providerCard(.chatgpt, subtitle: model.snapshot.chatGPT?.planLabel, trailing: {
-            if model.chatGPTAuth.isAuthenticated {
-                Button("Sign Out") { Task { await model.logOutChatGPT() } }
-                    .buttonStyle(.borderless)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else if model.snapshot.chatGPT?.hasAnyMetric == true {
-                Text("Codex")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            } else {
-                Button("Sign In") { openChatGPTLogin() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-            }
+            browserAuthAction(
+                for: .chatgpt,
+                connected: model.hasLocalCodexAuth || model.snapshot.chatGPT?.hasAnyMetric == true
+            )
         }) {
             if let chatGPT = model.snapshot.chatGPT, chatGPT.hasAnyMetric {
                 ForEach(Array(chatGPT.metrics.enumerated()), id: \.element.id) { index, item in
@@ -276,12 +303,8 @@ struct MenuBarContentView: View {
                         compactMetricRow(item.label, key: item.id, provider: .chatgpt, metric: item.metric)
                     }
                 }
-            } else if model.chatGPTAuth.isAuthenticated {
-                Text("Refreshing ChatGPT limits…")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
             } else {
-                Text("Sign in to chatgpt.com for 5-hour and weekly limits.")
+                Text("Sign in via your default browser to sync 5-hour and weekly limits.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -290,11 +313,10 @@ struct MenuBarContentView: View {
 
     private var antigravityProviderCard: some View {
         providerCard(.antigravity, subtitle: nil, trailing: {
-            if !model.isAntigravityCLIInstalled {
-                Text("CLI not found")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
+            browserAuthAction(
+                for: .antigravity,
+                connected: model.snapshot.antigravity?.hasAnyMetric == true
+            )
         }) {
             if let agy = model.snapshot.antigravity, agy.hasAnyMetric {
                 let visible = agy.metrics.filter { item in
@@ -309,7 +331,7 @@ struct MenuBarContentView: View {
                     }
                 }
             } else if model.isAntigravityCLIInstalled {
-                Text("Fetching AGY quota…")
+                Text("Sign in via your default browser to fetch AGY quotas.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             } else {
@@ -631,18 +653,6 @@ struct MenuBarContentView: View {
         openWindow(id: AppWindowID.dashboard)
         NSApp.activate(ignoringOtherApps: true)
     }
-
-    private func openLogin() {
-        openWindow(id: AppWindowID.accountLogin)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-
-    #if !APPSTORE
-    private func openChatGPTLogin() {
-        openWindow(id: AppWindowID.chatgptLogin)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-    #endif
 
     private func openSettingsWindow() {
         NSApp.activate(ignoringOtherApps: true)

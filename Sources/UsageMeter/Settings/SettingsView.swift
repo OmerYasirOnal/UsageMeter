@@ -332,85 +332,89 @@ private struct NotificationSettingsTab: View {
 #if !APPSTORE
 private struct AccountSettingsTab: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Form {
-            Section("claude.ai account") {
-                HStack {
-                    if model.accountAuth.isAuthenticated {
-                        Label("Signed in (browser session)", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok)
+            if let notice = model.authNotice {
+                Section {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "info.circle.fill").foregroundStyle(Theme.accent)
+                        Text(notice).font(.caption)
                         Spacer()
-                        Button("Sign Out") { Task { await model.logOut() } }
-                    } else if model.hasLocalClaudeOAuth {
-                        Label("Connected via Claude Code", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok)
-                        Spacer()
-                        Button("Refresh") { Task { await model.refresh() } }
-                    } else {
-                        Label("Not signed in — local data only", systemImage: "lock.open")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Sign In…") {
-                            openWindow(id: AppWindowID.accountLogin)
-                            NSApp.activate(ignoringOtherApps: true)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.accent)
+                        Button("Dismiss") { model.authNotice = nil }
+                            .controlSize(.small)
                     }
                 }
-                Text("Automatically uses your local Claude Code login when available, or lets you sign in directly with Google / email. Reads only usage percentages and reset times — never conversations.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section("ChatGPT account") {
-                HStack {
-                    if model.chatGPTAuth.isAuthenticated {
-                        Label("Signed in (browser session)", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok)
-                        Spacer()
-                        Button("Sign Out") { Task { await model.logOutChatGPT() } }
-                    } else if model.hasLocalCodexAuth {
-                        Label("Connected via Codex CLI", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok)
-                        Spacer()
-                        Button("Refresh") { Task { await model.refresh() } }
-                    } else {
-                        Label("Not signed in", systemImage: "lock.open")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Sign In…") {
-                            openWindow(id: AppWindowID.chatgptLogin)
-                            NSApp.activate(ignoringOtherApps: true)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.accent)
-                    }
-                }
-                Text("Automatically uses your local Codex CLI session when available, or lets you sign in directly to chatgpt.com. Never reads conversations.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
-            Section("AGY (Antigravity)") {
-                HStack {
-                    if model.isAntigravityCLIInstalled {
-                        Label("AGY CLI detected", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok)
-                    } else {
-                        Label("AGY CLI not found", systemImage: "terminal")
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Refresh") { Task { await model.refresh() } }
-                }
-                Text("Reads your Antigravity 5-hour and weekly quotas directly via `agy usage --json` — no separate sign-in needed.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            providerSection(
+                title: "Claude (claude.ai / Claude Code)",
+                provider: .claude,
+                connected: model.hasLocalClaudeOAuth || model.snapshot.account?.hasAnyMetric == true,
+                connectedLabel: "Connected via local OAuth",
+                description: "Opens your own default browser (Chrome/Safari) via `claude auth login`. Reads only usage percentages and reset times — never conversations."
+            )
+
+            providerSection(
+                title: "ChatGPT (Codex CLI)",
+                provider: .chatgpt,
+                connected: model.hasLocalCodexAuth || model.snapshot.chatGPT?.hasAnyMetric == true,
+                connectedLabel: "Connected via Codex CLI",
+                description: "Opens your own default browser via `codex login`. Reads only 5-hour and weekly usage limits — never conversations."
+            )
+
+            providerSection(
+                title: "AGY (Antigravity)",
+                provider: .antigravity,
+                connected: model.snapshot.antigravity?.hasAnyMetric == true,
+                connectedLabel: model.isAntigravityCLIInstalled ? "Connected via AGY CLI" : "Connected",
+                description: "Opens your own default browser via `agy login` and reads quotas via `agy usage --json`. Zero embedded WebViews."
+            )
         }
         .formStyle(.grouped)
+    }
+
+    private func providerSection(
+        title: String,
+        provider: AIProvider,
+        connected: Bool,
+        connectedLabel: String,
+        description: String
+    ) -> some View {
+        Section(title) {
+            HStack(spacing: 8) {
+                if connected {
+                    Label(connectedLabel, systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(Theme.ok)
+                    Spacer()
+                    Button("Refresh") { Task { await model.refresh() } }
+                    Button("Sign Out") { Task { await model.signOut(provider) } }
+                        .disabled(model.signingInProvider != nil)
+                } else {
+                    Label("Not signed in", systemImage: "lock.open")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        Task { await model.signInInBrowser(provider) }
+                    } label: {
+                        if model.signingInProvider == provider {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("Opening Browser…")
+                            }
+                        } else {
+                            Text("Sign In in Browser")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+                    .disabled(model.signingInProvider != nil)
+                }
+            }
+            Text(description)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 #endif

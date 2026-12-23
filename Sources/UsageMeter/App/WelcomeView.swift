@@ -112,11 +112,11 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Your Claude Code usage appears automatically — nothing to set up.")
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Sign in to claude.ai (optional)") {
-                openWindow(id: AppWindowID.accountLogin)
-                NSApp.activate(ignoringOtherApps: true)
+            Button(model.signingInProvider == .claude ? "Opening Browser…" : "Sign in to Claude in Browser") {
+                Task { await model.signInInBrowser(.claude) }
             }
-            Text("Signing in adds your live session & weekly limit % — the app stays fully usable without it.")
+            .disabled(model.signingInProvider != nil)
+            Text("Uses your own default browser (Chrome/Safari) via local CLI OAuth — zero embedded login windows.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

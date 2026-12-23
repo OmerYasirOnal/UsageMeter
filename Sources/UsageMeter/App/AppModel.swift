@@ -5,8 +5,7 @@ import Network
 import UsageMeterKit
 
 /// The single source of truth for the UI. Lives on the main actor, owns the
-/// `DataEngine` actor and the `AccountAuth` bridge, and republishes immutable
-/// snapshots.
+/// `DataEngine` actor, and republishes immutable snapshots.
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var snapshot: EngineSnapshot = .empty
@@ -30,11 +29,10 @@ final class AppModel: ObservableObject {
     }
 
     #if !APPSTORE
-    /// Source A bridge (login cookies + discovered endpoint). Observed by the UI.
-    /// Compiled out of the local-only App Store build (no claude.ai login).
-    let accountAuth: AccountAuth
-    /// ChatGPT WebView auth bridge (isolated cookie store).
-    let chatGPTAuth: ChatGPTAuth
+    /// Provider currently undergoing default-browser OAuth login, if any.
+    @Published private(set) var signingInProvider: AIProvider?
+    /// Actionable message from the last browser login attempt (nil when clear).
+    @Published var authNotice: String?
     /// Whether the local `agy` CLI binary is installed on this Mac.
     var isAntigravityCLIInstalled: Bool { AntigravityCLIRunner.resolveBinaryPath() != nil }
     /// Whether Claude Code's local Keychain OAuth session is present (zero-login).
@@ -71,41 +69,9 @@ final class AppModel: ObservableObject {
         let chatGPTClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .chatgpt)
         let antigravityClient: any ProviderUsageClient = LocalOnlyProviderUsageClient(provider: .antigravity)
         #else
-        let auth = AccountAuth()
-        self.accountAuth = auth
-        let webAccountClient = LiveAccountUsageClient(
-            session: auth,
-            endpoint: auth,
-            captured: auth,
-            extraHeaders: ["User-Agent": AccountLoginView.safariUserAgent],
-            onAuthResult: { [weak auth] ok in
-                Task { @MainActor in auth?.setAuthenticated(ok) }
-            }
-        )
-        // Prefer Claude Code's local Keychain OAuth session (zero login screen),
-        // falling back to the WebView cookie session when needed.
-        let accountClient = CompositeAccountUsageClient(clients: [
-            ClaudeOAuthUsageClient(tokenProvider: ClaudeKeychainTokenProvider()),
-            webAccountClient
-        ])
-
-        let gptAuth = ChatGPTAuth()
-        self.chatGPTAuth = gptAuth
-        let webChatGPTClient = LiveChatGPTUsageClient(
-            session: gptAuth,
-            endpoint: gptAuth,
-            captured: gptAuth,
-            extraHeaders: ["User-Agent": AccountLoginView.safariUserAgent],
-            onAuthResult: { [weak gptAuth] ok in
-                Task { @MainActor in gptAuth?.setAuthenticated(ok) }
-            }
-        )
-        // Prefer local Codex CLI OAuth (`~/.codex/auth.json` + session fallback),
-        // falling back to the chatgpt.com WebView session when needed.
-        let chatGPTClient = CompositeProviderUsageClient(provider: .chatgpt, clients: [
-            CodexOAuthChatGPTClient(authProvider: CodexLocalAuthProvider()),
-            webChatGPTClient
-        ])
+        // Zero-WebKit local OAuth clients backed by the user's system browser sessions.
+        let accountClient = ClaudeOAuthUsageClient(tokenProvider: ClaudeKeychainTokenProvider())
+        let chatGPTClient = CodexOAuthChatGPTClient(authProvider: CodexLocalAuthProvider())
         let antigravityClient = LiveAntigravityUsageClient(runner: AntigravityCLIRunner())
         #endif
         #if APPSTORE
@@ -145,22 +111,6 @@ final class AppModel: ObservableObject {
         // launch. The ask now happens just-in-time — on the Settings toggle flip
         // (applySettings) or when the first alert is actually due
         // (UsageNotifier.evaluate).
-
-        #if !APPSTORE
-        // Refresh when the login capture discovers an endpoint or captures usage.
-        auth.$endpointInfo.dropFirst()
-            .sink { [weak self] _ in Task { await self?.refresh() } }
-            .store(in: &cancellables)
-        auth.$lastCaptured.dropFirst()
-            .sink { [weak self] _ in Task { await self?.refresh() } }
-            .store(in: &cancellables)
-        gptAuth.$endpointInfo.dropFirst()
-            .sink { [weak self] _ in Task { await self?.refresh() } }
-            .store(in: &cancellables)
-        gptAuth.$lastCaptured.dropFirst()
-            .sink { [weak self] _ in Task { await self?.refresh() } }
-            .store(in: &cancellables)
-        #endif
 
         // The Mac's data goes stale while it sleeps — refresh as soon as it wakes
         // so the popover is current the moment the user looks (event-driven, not polling).
@@ -350,23 +300,40 @@ final class AppModel: ObservableObject {
     }
 
     #if !APPSTORE
-    func logOut() async {
-        await accountAuth.logout()
-        await engine.clearAccountCache()   // don't let the 60s throttle serve the old account
-        notifier.reset()
-        // Clear immediately so the UI can't show stale % even if a refresh is
-        // coalesced away by the isRefreshing guard.
-        var snap = snapshot
-        snap.account = nil
-        snapshot = snap
-        await refresh()
+    func signInInBrowser(_ provider: AIProvider) async {
+        guard signingInProvider == nil else { return }
+        signingInProvider = provider
+        authNotice = nil
+        let result = await BrowserAuthLauncher.signIn(provider: provider)
+        signingInProvider = nil
+        switch result {
+        case .success:
+            switch provider {
+            case .claude:      await engine.clearAccountCache()
+            case .chatgpt:     await engine.clearChatGPTCache()
+            case .antigravity: await engine.clearAntigravityCache()
+            }
+            await refresh()
+        case .failure(let error):
+            authNotice = error.localizedDescription
+        }
     }
 
-    func logOutChatGPT() async {
-        await chatGPTAuth.logout()
-        await engine.clearChatGPTCache()
+    func signOut(_ provider: AIProvider) async {
+        await BrowserAuthLauncher.signOut(provider: provider)
         var snap = snapshot
-        snap.chatGPT = nil
+        switch provider {
+        case .claude:
+            await engine.clearAccountCache()
+            snap.account = nil
+            notifier.reset()
+        case .chatgpt:
+            await engine.clearChatGPTCache()
+            snap.chatGPT = nil
+        case .antigravity:
+            await engine.clearAntigravityCache()
+            snap.antigravity = nil
+        }
         snapshot = snap
         await refresh()
     }
