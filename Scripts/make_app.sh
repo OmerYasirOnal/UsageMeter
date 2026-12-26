@@ -6,6 +6,8 @@
 # Usage:
 #   ./Scripts/make_app.sh              # build + ad-hoc sign (local / quick runs)
 #   ./Scripts/make_app.sh --run        # …and launch it
+#   ./Scripts/make_app.sh --dev        # "UsageMeter Dev.app": its own bundle ID, so it
+#                                      #   runs next to the installed release
 #   ./Scripts/make_app.sh --release    # Developer ID sign + hardened runtime,
 #                                      #   notarize (notarytool), staple, and zip
 #
@@ -31,19 +33,36 @@ CONFIG="release"
 
 MODE="adhoc"
 LAUNCH="no"
+DEV="no"
 for arg in "$@"; do
   case "$arg" in
     --release) MODE="release" ;;
     --run)     LAUNCH="yes" ;;
+    --dev)     DEV="yes" ;;
   esac
 done
 
-APP_DIR="${APP_NAME}.app"
+# The dev app has its own bundle ID (so its own settings, notification permission and
+# login item) and its own name. It shares ~/Library/Application Support/UsageMeter with
+# the release: that folder name is fixed in the sources.
+DISPLAY_NAME="${APP_NAME}"
+EXECUTABLE="${APP_NAME}"
+if [[ "${DEV}" == "yes" ]]; then
+  if [[ "${MODE}" == "release" ]]; then
+    echo "✗ --dev and --release can't be combined: a dev build is never published." >&2
+    exit 1
+  fi
+  BUNDLE_ID="${BUNDLE_ID}.dev"
+  DISPLAY_NAME="${APP_NAME} Dev"
+  EXECUTABLE="${APP_NAME}Dev"
+fi
+
+APP_DIR="${DISPLAY_NAME}.app"
 CONTENTS="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS}/MacOS"
 RES_DIR="${CONTENTS}/Resources"
 
-echo "▸ Building ${APP_NAME} ${VERSION} (build ${BUILD}, ${CONFIG})…"
+echo "▸ Building ${DISPLAY_NAME} ${VERSION} (build ${BUILD}, ${CONFIG})…"
 # A download must run on Apple silicon and Intel; a local build only needs this Mac.
 ARCHS=()
 [[ "${MODE}" == "release" ]] && ARCHS=(--arch arm64 --arch x86_64)
@@ -59,7 +78,7 @@ echo "▸ Assembling ${APP_DIR}…"
 rm -rf "${APP_DIR}"
 mkdir -p "${MACOS_DIR}" "${RES_DIR}"
 
-cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
+cp "${BIN_PATH}" "${MACOS_DIR}/${EXECUTABLE}"
 
 # App icon (.icns). Regenerate from code with: make icon
 if [[ -f "Resources/AppIcon.icns" ]]; then
@@ -77,10 +96,10 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key>            <string>${APP_NAME}</string>
-    <key>CFBundleDisplayName</key>     <string>${APP_NAME}</string>
+    <key>CFBundleName</key>            <string>${DISPLAY_NAME}</string>
+    <key>CFBundleDisplayName</key>     <string>${DISPLAY_NAME}</string>
     <key>CFBundleIdentifier</key>      <string>${BUNDLE_ID}</string>
-    <key>CFBundleExecutable</key>      <string>${APP_NAME}</string>
+    <key>CFBundleExecutable</key>      <string>${EXECUTABLE}</string>
     <key>CFBundleIconFile</key>        <string>AppIcon</string>
     <key>CFBundlePackageType</key>     <string>APPL</string>
     <key>CFBundleShortVersionString</key> <string>${VERSION}</string>

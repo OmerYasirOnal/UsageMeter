@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,8 +16,9 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Test + both build variants
-    runs-on: macos-15
+    name: Test + every build variant
+    runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -33,6 +35,12 @@ jobs:
 
       - name: Full app bundle (GitHub / Homebrew download)
         run: make app
+
+      - name: Dev app bundle
+        run: |
+          make dev-app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' 'UsageMeter Dev.app/Contents/Info.plist')" \
+            = com.omeryasir.usagemeter.dev
 
       - name: App Store target (sandboxed, reduced)
         run: |

@@ -1,0 +1,8 @@
+# GitHub Pages publishes this folder through Jekyll (so no .nojekyll file here). These working
+# notes are left off the website; they are still readable in the public repository.
+exclude:
+  - APP_STORE_LISTING.md
+  - APP_STORE_REVIEW_NOTES.md
+  - RELEASING.md
+  - ROADMAP.md
+  - STATUS.md

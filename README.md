@@ -65,8 +65,8 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 ## Features
 
 - **Menu bar**: a small gauge that fills to your fullest limit. From 75% it turns amber with a
-  triangle inside, from 90% red with an exclamation mark. If you want text beside it, choose the highest limit, every provider by name, or
-  today's tokens in Settings.
+  triangle inside, from 90% red with an exclamation mark. If you want text beside it, choose
+  the highest limit, every provider by name, or today's tokens in Settings.
 - **Popover**: the limit closest to full as a large gauge with its reset time, the other
   providers as cards you can click to bring forward, a warning when your pace would reach a
   limit before it resets, and today's tokens.
@@ -105,10 +105,13 @@ in Settings › Accounts.
 | Claude limits | ✅ | not fetched, shown only if a status line already saves them |
 | AGY limits, MCP and skills overview | ✅ | not possible in the sandbox |
 
+The Mac App Store version can be older than the latest GitHub release while a new one is
+in review. Changes per version are in [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Requirements
 
-- macOS 15 (Sequoia) or later.
-- Swift 6 toolchain (Xcode 26 or the matching command-line tools).
+- To run: macOS 15 (Sequoia) or later.
+- To build: a Swift 6 toolchain (Xcode 26 or the matching command-line tools).
 
 No third-party dependencies.
 
@@ -117,6 +120,7 @@ No third-party dependencies.
 ```bash
 make test      # headless tests, no network or real data needed
 make run       # build UsageMeter.app and launch it
+make dev       # "UsageMeter Dev.app", which runs next to your installed release
 make app       # just build ./UsageMeter.app
 make install   # build and copy to /Applications
 make xcodeproj # generate the Xcode app target for App Store archiving (needs XcodeGen)
