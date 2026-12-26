@@ -21,9 +21,11 @@ also be started by hand on any branch (Actions › CI › Run workflow).
 
 ## Releasing
 
-1. Set the version in `VERSION` and `project.yml` (`Scripts/check_version.sh` compares
-   them) and add its section to `CHANGELOG.md`.
-2. Open a pull request to `main`; merge when CI is green. **Merging publishes the site.**
+1. Set the version in `VERSION`, `project.yml` and on both website pages (`docs/index.html`,
+   `docs/tr/index.html`; `Scripts/check_version.sh` compares them), rewrite the pages' "New in
+   version" part and `docs/llms.txt`, and add a section to `CHANGELOG.md`.
+2. Open a pull request to `main`; merge when CI is green. **Merging publishes the site**,
+   which describes the new version: publish the release right after.
 3. Build the release, one of:
    - **In GitHub Actions** (needs the secrets below):
      `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`

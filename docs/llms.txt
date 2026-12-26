@@ -1,0 +1,22 @@
+# UsageMeter
+
+> Free, open-source (MIT) Mac menu-bar app that shows how close you are to your Claude, ChatGPT and AGY limits, and how many tokens Claude Code and Codex used by day, project and model. Native Swift app for macOS 15 or later. No account, no analytics, no server.
+
+- Limits: 5-hour and weekly limits with reset times for Claude, ChatGPT and AGY, asked from the `claude`, `codex` and `agy` commands. Claude limits need a paid plan and Claude Code 2.1.355 or later.
+- Tokens per window: tokens this Mac has spent since the current 5-hour and weekly windows began, for Claude and ChatGPT.
+- History: Claude Code and Codex tokens per day, split by project or exact model, read from local logs. Subagent work is included and each response counts once.
+- Privacy: keeps token counts, model names, project folders, timestamps and message IDs, never message text. Does not read passwords, browser cookies or the Keychain.
+- Not included: dollar costs, token history for AGY, Windows and Linux.
+- Mac App Store build: runs in Apple's sandbox, so it has no AGY, reads ChatGPT limits from Codex logs, and does not fetch Claude limits.
+- Install: `brew install --cask omeryasironal/tap/usagemeter`, or download from GitHub.
+
+## Pages
+
+- [Website](https://omeryasironal.github.io/UsageMeter/): features, builds, comparison with other tools, questions
+- [Türkçe](https://omeryasironal.github.io/UsageMeter/tr/): the same page in Turkish
+- [Support](https://omeryasironal.github.io/UsageMeter/support.html)
+- [Privacy policy](https://omeryasironal.github.io/UsageMeter/privacy.html)
+- [Source code](https://github.com/OmerYasirOnal/UsageMeter)
+- [Changelog](https://github.com/OmerYasirOnal/UsageMeter/blob/main/CHANGELOG.md)
+- [Download](https://github.com/OmerYasirOnal/UsageMeter/releases/latest)
+- [Mac App Store](https://apps.apple.com/app/id6786227263)

@@ -12,4 +12,11 @@ if [[ -z "${version}" || "${version}" != "${project_version}" || "${build}" != "
   echo "✗ VERSION says ${version} (${build}) but project.yml says ${project_version} (${project_build})." >&2
   exit 1
 fi
+# The website names the version too (structured data and footer).
+for page in docs/index.html docs/tr/index.html; do
+  if ! grep -q "\"softwareVersion\": \"${version}\"" "${page}" || ! grep -qE "(Version|Sürüm) ${version//./\\.}," "${page}"; then
+    echo "✗ ${page} does not name version ${version} (softwareVersion and footer)." >&2
+    exit 1
+  fi
+done
 echo "✓ Version ${version} (build ${build})"

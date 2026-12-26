@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UsageMeter: Claude Code and Codex token usage on your Mac</title>
-<meta name="description" content="Free, open-source Mac menu-bar app that shows Claude Code and Codex token usage by day, project and model. Reads logs on your Mac. No account, no analytics.">
+<title>UsageMeter: Claude Code and Codex usage tracker for Mac</title>
+<meta name="description" content="Free, open-source Mac menu-bar app: see your Claude and ChatGPT limits, and Claude Code and Codex tokens by day, project and model. No account, no analytics.">
 <link rel="canonical" href="https://omeryasironal.github.io/UsageMeter/">
 <link rel="alternate" hreflang="en" href="https://omeryasironal.github.io/UsageMeter/">
 <link rel="alternate" hreflang="tr" href="https://omeryasironal.github.io/UsageMeter/tr/">
@@ -13,8 +13,9 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="UsageMeter">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="UsageMeter: Claude Code and Codex token usage on your Mac">
-<meta property="og:description" content="Free, open-source Mac menu-bar app that shows Claude Code and Codex token usage by day, project and model. Reads logs on your Mac. No account, no analytics.">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta property="og:title" content="UsageMeter: Claude Code and Codex usage tracker for Mac">
+<meta property="og:description" content="Free, open-source Mac menu-bar app: see your Claude and ChatGPT limits, and Claude Code and Codex tokens by day, project and model. No account, no analytics.">
 <meta property="og:url" content="https://omeryasironal.github.io/UsageMeter/">
 <meta property="og:image" content="https://omeryasironal.github.io/UsageMeter/img/social.png">
 <meta property="og:image:width" content="1280">
@@ -26,19 +27,41 @@
 {
  "@context": "https://schema.org",
  "@type": "SoftwareApplication",
+ "@id": "https://omeryasironal.github.io/UsageMeter/#app",
  "name": "UsageMeter",
- "description": "Free, open-source Mac menu-bar app that shows Claude Code and Codex token usage by day, project and model. Reads logs on your Mac. No account, no analytics.",
+ "description": "Free, open-source Mac menu-bar app: see your Claude and ChatGPT limits, and Claude Code and Codex tokens by day, project and model. No account, no analytics.",
  "url": "https://omeryasironal.github.io/UsageMeter/",
+ "inLanguage": "en",
  "image": "https://omeryasironal.github.io/UsageMeter/icon.png",
- "screenshot": "https://omeryasironal.github.io/UsageMeter/screenshots/dashboard.png",
+ "screenshot": [
+  "https://omeryasironal.github.io/UsageMeter/screenshots/dashboard.png",
+  "https://omeryasironal.github.io/UsageMeter/screenshots/popover.png"
+ ],
  "operatingSystem": "macOS 15.0 or later",
  "applicationCategory": "DeveloperApplication",
+ "softwareVersion": "1.4.0",
+ "downloadUrl": "https://github.com/OmerYasirOnal/UsageMeter/releases/latest",
+ "releaseNotes": "https://github.com/OmerYasirOnal/UsageMeter/blob/main/CHANGELOG.md",
+ "featureList": [
+  "5-hour and weekly limits for Claude, ChatGPT and AGY",
+  "Tokens spent in the current 5-hour and weekly limit windows",
+  "Claude Code and Codex tokens by day, project and exact model",
+  "Warning when your pace would reach a limit early",
+  "Live view, comparisons and insights computed on the Mac",
+  "CSV and PNG export"
+ ],
  "isAccessibleForFree": true,
  "license": "https://opensource.org/license/mit",
  "offers": {
   "@type": "Offer",
   "price": "0",
   "priceCurrency": "USD"
+ },
+ "author": {
+  "@type": "Person",
+  "@id": "https://omeryasironal.com/#person",
+  "name": "Ömer Yasir Önal",
+  "url": "https://omeryasironal.com/"
  },
  "sameAs": [
   "https://apps.apple.com/app/id6786227263",
@@ -59,8 +82,8 @@
 </header>
 <main>
 <div class="hero">
-  <h1>See where your Claude Code and Codex tokens go</h1>
-  <p class="lead">UsageMeter is a free Mac menu-bar app that shows how many tokens Claude Code and Codex used on each day, for each project and with each model. It reads the log files both tools already keep on your Mac.</p>
+  <h1>See your Claude Code and Codex limits, and where the tokens go</h1>
+  <p class="lead">UsageMeter is a free, open-source Mac menu-bar app for people who code with AI. It shows how close you are to your Claude, ChatGPT and AGY limits, and how many tokens Claude Code and Codex used on each day, for each project and with each model.</p>
   <div class="get">
     <a class="button main" href="https://github.com/OmerYasirOnal/UsageMeter/releases/latest">Download for Mac</a>
     <a class="button" href="https://apps.apple.com/app/id6786227263">Mac App Store</a>
@@ -69,7 +92,32 @@
   <figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/dashboard-dark-small.webp 1000w, img/dashboard-dark.webp 1800w" sizes="(max-width: 1120px) 94vw, 1064px"><img class="window" src="img/dashboard.webp" srcset="img/dashboard-small.webp 1000w, img/dashboard.webp 1800w" sizes="(max-width: 1120px) 94vw, 1064px" width="1800" height="1242" alt="UsageMeter dashboard with sample data: tokens per day, split by project" fetchpriority="high"></picture><figcaption>The dashboard with sample data, as in the download from GitHub.</figcaption></figure>
 </div>
 
-<section class="first">
+<section class="first" id="why">
+  <h2>What sets it apart</h2>
+  <dl class="rows">
+    <div><dt>Limit and cause</dt><dd>UsageMeter puts the limit, the tokens spent in its current window, and the projects and models behind them in one app.</dd></div>
+    <div><dt>Two tools, one log</dt><dd>Claude Code and Codex share one daily history that you can split by project or by exact model.</dd></div>
+    <div><dt>No sign-in</dt><dd>You never paste a key or a cookie. Limits come from the <code>claude</code>, <code>codex</code> and <code>agy</code> commands you already use; the app never reads your passwords, browser cookies or Keychain.</dd></div>
+    <div><dt>Careful counting</dt><dd>Subagent work is included, each response counts once even when it is in several files, and worktrees count toward their repository.</dd></div>
+    <div><dt>Light</dt><dd>A native Swift app: about 35 to 60 MB of memory when idle, and about 8 seconds for a first scan of 9 GB of logs on the developer’s Mac.</dd></div>
+  </dl>
+</section>
+
+<section id="new">
+  <h2>New in version 1.4</h2>
+  <div>
+  <dl class="rows">
+    <div><dt>Three providers</dt><dd>Limits for ChatGPT and AGY next to Claude, and Codex token history next to Claude Code.</dd></div>
+    <div><dt>Tokens per window</dt><dd>How many tokens this Mac has spent since the current 5-hour and weekly windows began, for Claude and ChatGPT.</dd></div>
+    <div><dt>New dashboard</dt><dd>Daily Log, Live, Insights, Compare and Heatmap over 7, 30 or 90 days or all time.</dd></div>
+    <div><dt>Quieter menu bar</dt><dd>One small gauge, no text unless you ask for it, and a new popover led by the limit closest to full.</dd></div>
+    <div><dt>Nothing to sign in to</dt><dd>The claude.ai sign-in of earlier versions is gone, and the session they saved is erased.</dd></div>
+  </dl>
+  <p class="small" style="margin-top:14px"><a href="https://github.com/OmerYasirOnal/UsageMeter/blob/main/CHANGELOG.md">All changes in 1.4</a></p>
+  </div>
+</section>
+
+<section id="features">
   <h2>What it shows</h2>
   <dl class="rows">
     <div><dt>Daily Log</dt><dd>Tokens per day, split by project or exact model. Click a day to see what it was spent on.</dd></div>
@@ -77,7 +125,7 @@
     <div><dt>Heatmap</dt><dd>Your 20 busiest projects or models over time, by day or, in longer periods, by week. Off at first: switch it on under More.</dd></div>
     <div><dt>Compare</dt><dd>This period against the one before, and two projects or two models side by side.</dd></div>
     <div><dt>Insights</dt><dd>What changed, unusual days, long contexts, and what to try next. Computed on your Mac, without a model call.</dd></div>
-    <div><dt>Limits</dt><dd>Your 5-hour and weekly limits with their reset times, and a warning when your pace would reach one early.</dd></div>
+    <div><dt>Limits</dt><dd>Your 5-hour and weekly limits with their reset times, the tokens spent in each window, and a warning when your pace would reach one early.</dd></div>
     <div><dt>Export</dt><dd>CSV and PNG, plus small statistics files a team can combine without a server.</dd></div>
   </dl>
 </section>
@@ -122,31 +170,36 @@
   <div class="scroll"><table>
     <thead><tr><th scope="col">Tool</th><th scope="col">Where it runs</th><th scope="col">Good for</th></tr></thead>
     <tbody>
-      <tr><th scope="row">UsageMeter</th><td>Mac app, macOS 15 or later</td><td>History by day, project and model for Claude Code and Codex in one window. Tokens only.</td></tr>
-      <tr><th scope="row"><a href="https://code.claude.com/docs/en/costs">/usage</a> in Claude Code</th><td>Inside Claude Code</td><td>Your current session, plan limits and recent usage, with nothing to install.</td></tr>
-      <tr><th scope="row"><a href="https://github.com/ccusage/ccusage">ccusage</a></th><td>Terminal</td><td>Reports with estimated costs in dollars, also per project.</td></tr>
-      <tr><th scope="row"><a href="https://github.com/steipete/CodexBar">CodexBar</a></th><td>Mac menu bar, macOS 14 or later</td><td>Limits for many providers.</td></tr>
+      <tr><th scope="row">UsageMeter</th><td>Mac app, macOS 15 or later</td><td>Limits and a daily history by project and model, for Claude Code and Codex, in one window. Tokens only, no sign-in.</td></tr>
+      <tr><th scope="row"><a href="https://code.claude.com/docs/en/costs">/usage</a> in Claude Code</th><td>Inside Claude Code</td><td>Nothing to install. Plan limits, and the last 24 hours or 7 days split by skill, subagent, plugin and MCP server.</td></tr>
+      <tr><th scope="row"><a href="https://github.com/ccusage/ccusage">ccusage</a></th><td>Terminal</td><td>Daily, weekly and monthly reports with dollar estimates for many coding tools, by project for Claude Code.</td></tr>
+      <tr><th scope="row"><a href="https://github.com/steipete/CodexBar">CodexBar</a></th><td>Mac menu bar, macOS 14 or later</td><td>Limits for dozens of providers, with cost estimates. Depending on the provider it uses command-line tools, API keys, existing sign-ins or browser cookies.</td></tr>
     </tbody>
   </table></div>
-  <p class="small soft" style="margin-top:14px">Checked on 23 December 2026. Totals can differ between tools: UsageMeter includes subagent work and counts each response once, even when it appears in several files.</p>
+  <p style="margin-top:18px">Choose UsageMeter if you use Claude Code or Codex on a Mac and want to know which project used the tokens. Choose ccusage for dollar estimates in the terminal, and CodexBar if you need many providers.</p>
+  <p class="small soft">From each tool’s own documentation, checked on 26 December 2026. Totals can differ between tools, for example when they treat subagents and repeated log entries differently.</p>
   </div>
 </section>
 
 <section id="questions">
   <h2>Questions</h2>
   <div class="faq">
-    <div><h3>How do I see Claude Code token usage per project?</h3><p>Open Daily Log. It splits each day’s tokens by project or by exact model, from the session logs in <code>~/.claude/projects</code>. Worktrees count toward their repository, and in the download from GitHub so do most subfolders. The Mac App Store build asks for that folder first.</p></div>
+    <div><h3>How can I see my Claude usage limit in the Mac menu bar?</h3><p>Install UsageMeter and keep using Claude Code as usual. A small gauge in the menu bar fills to your fullest limit; click it for the 5-hour and weekly limits and their reset times. This needs a paid Claude plan, Claude Code 2.1.355 or later, and the download from GitHub or Homebrew.</p></div>
+    <div><h3>How many tokens have I used in the current 5-hour window?</h3><p>UsageMeter’s popover shows the tokens this Mac has spent since the current 5-hour window began, and the same for the week, for Claude and ChatGPT. Work on other computers or on the web is not in this Mac’s logs, so the figure won’t always move in step with the percentage.</p></div>
+    <div><h3>How do I see Claude Code token usage per project?</h3><p>Open Daily Log in UsageMeter. It splits each day’s tokens by project or by exact model, from the session logs in <code>~/.claude/projects</code>. Worktrees count toward their repository, and in the download from GitHub so do most subfolders. The Mac App Store build asks for that folder first.</p></div>
     <div><h3>How do I see Codex token usage per day and model?</h3><p>In the same view, from <code>~/.codex/sessions</code>. Codex compresses older sessions into a format macOS can’t read by itself; the dashboard says how many are missing.</p></div>
     <div><h3>Which project is using up my limit?</h3><p>Live shows what is using tokens right now, and the last five hours by project and model. Providers publish limits as percentages only, so the app can show the share of tokens per project, not an exact share of the limit.</p></div>
-    <div><h3>Does it read my conversations?</h3><p>The log files contain them, so the app opens those files. It keeps only token counts, model, project, time and message IDs, never the text. The code is public, so you can check.</p></div>
+    <div><h3>What is AGY?</h3><p><code>agy</code> is the command-line tool of Google Antigravity. UsageMeter shows its 5-hour and weekly limits; it has no token history for AGY.</p></div>
+    <div><h3>Does UsageMeter read my conversations?</h3><p>The log files contain them, so the app opens those files. It keeps only token counts, model, project, time and message IDs, never the text. The code is public, so you can check.</p></div>
     <div><h3>Does UsageMeter use any tokens itself?</h3><p>No. It reads files on your Mac and asks the providers’ own tools for your limits, which needs no model call.</p></div>
     <div><h3>Why does my older Claude Code history disappear?</h3><p>Claude Code deletes local session files after 30 days by default (its <code>cleanupPeriodDays</code> setting). UsageMeter counts what is on your Mac now.</p></div>
     <div><h3>Can it show costs in dollars?</h3><p>No, tokens only. If you want costs in the terminal, <a href="https://github.com/ccusage/ccusage">ccusage</a> does that well.</p></div>
-    <div><h3>Is there a Windows or Linux version?</h3><p>No. It is a native app for macOS 15 or later, on Apple silicon and Intel.</p></div>
+    <div><h3>Is there a Windows or Linux version?</h3><p>No. UsageMeter is a native app for macOS 15 or later, on Apple silicon and Intel.</p></div>
   </div>
 </section>
 </main>
 <footer>
+  <p>Made by <a href="https://omeryasironal.com/en/">Ömer Yasir Önal</a>. Version 1.4.0, page updated on <time datetime="2026-12-26">26 December 2026</time>.</p>
   <p>UsageMeter is an independent project, not affiliated with Anthropic, OpenAI, or Google. Their product names are used only to say what the app reads.</p>
   <p><a href="privacy.html">Privacy Policy</a> · <a href="support.html">Support</a> · <a href="https://github.com/OmerYasirOnal/UsageMeter">Source code (MIT)</a></p>
 </footer>
