@@ -32,10 +32,10 @@ func text(_ string: String, _ x: CGFloat, top: CGFloat, size: CGFloat, font: Str
 context.draw(load(arguments[1]), in: CGRect(x: 56, y: 640 - 56 - 72, width: 72, height: 72))
 let ink = color(0.11, 0.09, 0.14), grey = color(0.36, 0.33, 0.42)
 text("UsageMeter", 140, top: 75, size: 30, font: "HelveticaNeue-Bold", ink)
-text("See where your AI", 64, top: 200, size: 56, font: "HelveticaNeue-Bold", ink)
-text("coding tokens go", 64, top: 266, size: 56, font: "HelveticaNeue-Bold", ink)
-text("By day, project and model.", 64, top: 364, size: 27, font: "HelveticaNeue", grey)
-text("Free Mac menu-bar app.", 64, top: 400, size: 27, font: "HelveticaNeue", grey)
+text("Know what’s left.", 64, top: 200, size: 52, font: "HelveticaNeue-Bold", ink)
+text("See where it went.", 64, top: 264, size: 52, font: "HelveticaNeue-Bold", ink)
+text("Claude Code and Codex limits", 64, top: 364, size: 27, font: "HelveticaNeue", grey)
+text("and tokens. Free Mac app.", 64, top: 400, size: 27, font: "HelveticaNeue", grey)
 
 // The dashboard runs off the right and bottom edges.
 let shot = load(arguments[2])
