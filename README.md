@@ -19,12 +19,13 @@ already on your Mac and never keeps your messages.
 | **ChatGPT** | 5-hour and weekly, from Codex | Codex logs |
 | **AGY** | 5-hour and weekly, from the `agy` command | none available |
 
-Plus a badge from Claude's public status page. A provider appears when its tool is
-found on your Mac, and you can switch each one on or off.
+The popover also tells you when Claude's public status page reports a problem. Claude is
+listed by default, ChatGPT and AGY appear when they are found on your Mac, and you can
+switch each one on or off.
 
 > **Privacy is a hard rule.** UsageMeter keeps only **token counts, model names,
-> project folder names, and timestamps**, never your messages. Your usage data
-> stays on your Mac.
+> project folder paths, timestamps, message IDs and limit numbers**, never your messages.
+> Your usage data stays on your Mac.
 
 ---
 
@@ -65,8 +66,9 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 ## Features
 
 - **Menu bar**: a small gauge that fills to your fullest limit. From 75% it turns amber with a
-  triangle inside, from 90% red with an exclamation mark. If you want text beside it, choose
-  the highest limit, every provider by name, or today's tokens in Settings.
+  triangle inside, from 90% red with an exclamation mark. If you prefer text, choose
+  the highest limit or every provider by name in Settings (the gauge then joins only from
+  75%), or today's tokens beside the gauge.
 - **Popover**: the limit closest to full as a large gauge with its reset time, the other
   providers as cards you can click to bring forward, a warning when your pace would reach a
   limit before it resets, and today's tokens.
@@ -75,12 +77,12 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 - **Live**: which projects and models are using tokens right now, and how fast.
 - **More, when you want it**: Heatmap, Compare, MCP & Skills and Team are off at first;
   switch them on under *More* in the sidebar or in Settings.
-- **Heatmap and compare**: every project by day, this period against the one before, and
-  two projects or two models side by side.
+- **Heatmap and compare**: your top 20 projects or models by day (by week over longer
+  periods), this period against the one before, and two projects or two models side by side.
 - **Insights**: what fills a limit, what changed, long contexts, unusual days, and what to
   try next. They are computed on your Mac, without a model call.
-- **Notifications** at 75% and 90%, on a pace that is too fast, and on a daily token
-  budget you set.
+- **Notifications** at 75% and 90%, on a pace that is too fast, and on a daily budget of
+  Claude Code tokens you set.
 - **Export** to CSV or PNG, and with *Team* on, stats-only `.umteam` files a team lead can
   combine without a server.
 
@@ -88,7 +90,8 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 
 There is nothing to connect if you already use the tools: UsageMeter asks `claude`,
 `codex` and `agy` for your limits, whether you work in a terminal, an editor or a
-desktop app. If you are signed out, the app offers that tool's own browser sign-in.
+desktop app. If there are no limits to show because you are signed out, the app offers
+that tool's own browser sign-in.
 
 Claude limits need a paid plan and Claude Code 2.1.352 or later. With an older
 version, **Connect Claude Code** uses its
@@ -151,7 +154,8 @@ Full policy: [`PRIVACY.md`](PRIVACY.md).
 
 **How do I see Claude Code token usage per project?**
 Open the dashboard: Daily Log splits every day's tokens by project or by exact model.
-Worktrees and subfolders count toward their repository.
+Claude Code's worktrees count toward their repository, and so do subfolders, except
+outside your home folder or inside folders macOS protects, such as Documents and Desktop.
 
 **How do I see Codex token usage per day and model?**
 In the same view, or choose ChatGPT at the top to see Codex alone.
@@ -161,8 +165,9 @@ No. It reads files on your Mac and asks the providers' own tools for your limits
 needs no model call.
 
 **Does UsageMeter read my conversations?**
-The log files contain them, so the app opens those files, but it picks out only the
-token counts, model name, project, and time, and stores nothing else.
+The log files contain them, so the app opens those files, but it picks out only
+token counts, model name, project folder, time, message IDs and limit numbers, never message
+text.
 
 **Why is a number marked "as of 3h ago"?**
 Providers report limits while you use their tool. The number updates the next time

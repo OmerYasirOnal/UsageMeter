@@ -11,18 +11,21 @@ your projects.
 ### New
 
 - **Limits for three providers:** Claude, ChatGPT and AGY, asked from their own tools
-  (`claude`, `codex`, `agy`). Each provider can be switched on or off.
+  (`claude`, `codex`, `agy`) in the GitHub and Homebrew download. Each provider can be switched
+  on or off.
 - **Codex token history**, by day, project and model, next to Claude Code.
-- **A new dashboard:** Daily Log, Live, Heatmap, Compare and Insights, with exact model
-  versions, over 7, 30 or 90 days or all time.
+- **A new dashboard:** Daily Log, Heatmap and Compare over 7, 30 or 90 days or all time, plus
+  Live and Insights, with exact model versions.
 - **A quieter menu bar:** one small gauge that fills to your fullest limit. From 75% it turns
-  amber with a triangle inside, from 90% red with an exclamation mark. If you want text beside
-  it, choose the highest limit, every provider by name or today's tokens in Settings.
+  amber with a triangle inside, from 90% red with an exclamation mark. If you prefer
+  text, choose the highest limit or every provider by name in Settings (the gauge then joins
+  only from 75%), or today's tokens beside the gauge.
 - **A new popover:** the limit closest to full on a large gauge with its reset time, the other
   providers as cards you can click to bring forward, a warning when your pace would reach a
   limit before it resets, and today's tokens.
 - **Connect Claude Code** (only if Claude Code can't be asked directly): reads limits from
-  its status line, keeps the status line you have, and can be removed.
+  its status line, keeps the status line you have, and can be removed (GitHub and Homebrew
+  download only).
 - An overview of your MCP servers and skills (GitHub and Homebrew download only).
 
 ### Better

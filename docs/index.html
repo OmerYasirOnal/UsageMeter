@@ -70,7 +70,7 @@
   <dl class="rows">
     <div><dt>Daily Log</dt><dd>Tokens per day, split by project or exact model. Click a day to see what it was spent on.</dd></div>
     <div><dt>Live</dt><dd>Which projects and models are using tokens right now, and how fast.</dd></div>
-    <div><dt>Heatmap</dt><dd>Every project, every day, on one page.</dd></div>
+    <div><dt>Heatmap</dt><dd>Your 20 busiest projects or models over time, by day or, in longer periods, by week. Off at first: switch it on under More.</dd></div>
     <div><dt>Compare</dt><dd>This period against the one before, and two projects or two models side by side.</dd></div>
     <div><dt>Insights</dt><dd>What changed, unusual days, long contexts, and what to try next. Computed on your Mac, without a model call.</dd></div>
     <div><dt>Limits</dt><dd>Your 5-hour and weekly limits with their reset times, and a warning when your pace would reach one early.</dd></div>
@@ -81,10 +81,10 @@
 <section>
   <h2>In the menu bar</h2>
   <div class="pair"><div>
-    <p>A small gauge in the menu bar fills to your fullest limit and turns amber from 75%, red from 90%. One click shows the limit closest to full, when it resets, your other limits and today’s tokens.</p>
-    <p>Notifications come at 75% and 90% of a limit, when your pace is too fast, and when you pass a daily token budget you set. All of them can be turned off.</p>
+    <p>A small gauge in the menu bar fills to your fullest limit and turns amber from 75%, red from 90%. One click shows the limit closest to full, when it resets, the fullest limit of each other provider and today’s tokens.</p>
+    <p>Notifications come at 75% and 90% of a limit, when your pace is too fast, and when a day’s Claude Code tokens pass a budget you set. All of them can be turned off.</p>
   </div>
-  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/popover-dark.webp"><img class="window pop" src="img/popover.webp" srcset="img/popover.webp" width="712" height="1264" alt="UsageMeter menu-bar popover with sample data: today by project, then limits per provider" loading="lazy"></picture><figcaption>The menu-bar popover with sample data (GitHub build).</figcaption></figure></div>
+  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/popover-dark.webp"><img class="window pop" src="img/popover.webp" srcset="img/popover.webp" width="712" height="1264" alt="UsageMeter menu-bar popover with sample data: the limit closest to full as a gauge, the other providers as cards, then today’s tokens" loading="lazy"></picture><figcaption>The menu-bar popover with sample data (GitHub build).</figcaption></figure></div>
 </section>
 
 <section>
@@ -131,7 +131,7 @@
 <section id="questions">
   <h2>Questions</h2>
   <div class="faq">
-    <div><h3>How do I see Claude Code token usage per project?</h3><p>Open Daily Log. It splits each day’s tokens by project or by exact model, from the session logs in <code>~/.claude/projects</code>. Worktrees and subfolders count toward their repository. The Mac App Store build asks for that folder first.</p></div>
+    <div><h3>How do I see Claude Code token usage per project?</h3><p>Open Daily Log. It splits each day’s tokens by project or by exact model, from the session logs in <code>~/.claude/projects</code>. Worktrees count toward their repository, and in the download from GitHub so do most subfolders. The Mac App Store build asks for that folder first.</p></div>
     <div><h3>How do I see Codex token usage per day and model?</h3><p>In the same view, from <code>~/.codex/sessions</code>. Codex compresses older sessions into a format macOS can’t read by itself; the dashboard says how many are missing.</p></div>
     <div><h3>Which project is using up my limit?</h3><p>Live shows what is using tokens right now, and the last five hours by project and model. Providers publish limits as percentages only, so the app can show the share of tokens per project, not an exact share of the limit.</p></div>
     <div><h3>Does it read my conversations?</h3><p>The log files contain them, so the app opens those files. It keeps only token counts, model, project, time and message IDs, never the text. The code is public, so you can check.</p></div>

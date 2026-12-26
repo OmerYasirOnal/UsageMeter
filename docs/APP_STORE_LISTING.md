@@ -34,15 +34,15 @@ change any time. Limits: subtitle 30, promotional text 170, keywords 100 charact
 > • Live: which projects and models are using tokens right now.
 > • Insights: what changed, unusual days, long contexts and what to try next, computed on your Mac.
 > • Limits: your ChatGPT limits as of your last Codex use, and your current 5-hour Claude Code window with a countdown.
-> • More when you want it: a Heatmap of every project by day, Compare for two periods, projects or models, and Team. They are off at first, so the window stays simple.
+> • More when you want it: a Heatmap of your busiest projects over time, Compare for two periods, projects or models, and Team. They are off at first, so the window stays simple.
 > • A small gauge in the menu bar, with today's tokens beside it if you like, and an optional daily token budget with a notification.
 > • Export to CSV and PNG, and with Team on, small statistics files a team can combine without a server.
-> • A badge from Claude's public status page.
+> • A note in the menu-bar window when Claude's public status page reports a problem.
 >
 > PRIVATE BY DESIGN
 >
 > • No account, no server, no analytics.
-> • The app keeps only token counts, model names, project folder names and timestamps, never your messages. The source code is public, so you can check.
+> • The app keeps only token counts, model names, project folder paths, timestamps and message IDs, never your messages. The source code is public, so you can check.
 > • The only network connection is to Claude's public status page.
 >
 > HOW IT WORKS

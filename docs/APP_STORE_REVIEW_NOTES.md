@@ -21,7 +21,7 @@ HOW TO SEE A POPULATED APP (no real data needed):
    with synthetic example usage so you can review every screen without any
    real Claude Code history on the test device.
 
-NEW IN 1.4.0 (all with sample data, in the Dashboard's sidebar):
+NEW IN 1.4.0 (in the Dashboard's sidebar; all but Team are filled by sample data):
 - Daily Log: tokens per day by project or model; click a day for its details.
 - Live: tokens used right now. Insights: tips computed on the Mac.
 - Limits: ChatGPT limits from Codex's logs and the 5-hour Claude Code window.
@@ -35,8 +35,8 @@ NEW IN 1.4.0 (all with sample data, in the Dashboard's sidebar):
 
 ABOUT THE FOLDER-ACCESS PROMPTS:
 The app asks for access to "~/.claude" and "~/.codex" (standard NSOpenPanel),
-where Claude Code and Codex keep their logs. It only reads token usage from
-them. Access is optional for review: "Show sample data" needs no folder.
+where Claude Code and Codex keep their logs. It only reads token usage, model
+names, project folders, timestamps and limit readings from them. Access is optional for review: "Show sample data" needs no folder.
 
 LIMITS:
 Real ChatGPT limits come from Codex's own log files. For Claude the app shows
@@ -44,8 +44,8 @@ token counts and the current 5-hour window. Percentages appear only if the
 user's own Claude Code status line already saves them in ~/.claude.
 
 PRIVACY:
-The app keeps only token counts, model names, project folder names and
-timestamps, never message content. Its only network request is to Claude's public
+The app keeps only token counts, model names, project folder paths,
+timestamps and message IDs, never message content. Its only network request is to Claude's public
 status page. There is no server or analytics ("Data Not Collected").
 
 UsageMeter is independent and not affiliated with Anthropic or OpenAI. Their
@@ -73,7 +73,8 @@ store build with **Show sample data** on, on a tidy menu bar:
 - [ ] Name, subtitle and keywords contain **no third-party brand** (Guideline 4.1(c), the
       1.3.0 rejection).
 - [ ] Screenshots are the five in `docs/screenshots/appstore/`. Never show Claude limit
-      percentages, AGY or MCP & Skills: this build doesn't have them (Guideline 2.3.1).
+      percentages (this build does not fetch them), AGY or MCP & Skills (it doesn't have them)
+      (Guideline 2.3.1).
 - [ ] The description ends with the "not affiliated" sentence.
 - [ ] The privacy page on GitHub Pages shows version 1.4. It is published from `main`, so
       merge first.
@@ -103,7 +104,7 @@ Thank you for the review.
 We have revised the app's subtitle to remove the third-party product name. It is
 now "Private AI usage tracker".
 
-The description mentions Claude Code and Codex only to say which log files the
-app can read, and states that UsageMeter is an independent open-source project,
+The description mentions Claude, ChatGPT and Codex only to say what the app reads and
+shows, and states that UsageMeter is an independent open-source project,
 not affiliated with Anthropic or OpenAI.
 ```

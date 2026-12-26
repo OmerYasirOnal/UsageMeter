@@ -53,8 +53,8 @@ Not needed for releases built on this Mac. Only the account holder should do thi
 2. In Keychain Access, export the "Developer ID Application" certificate **with its private
    key** as a `.p12` with a password.
 3. Create an App Store Connect API key for notarizing (role Developer is enough).
-4. Add the five secrets to the `production` environment. Run these yourself; the last
-   argument of each is what the workflow reads:
+4. Add the five secrets to the `production` environment. Run these yourself; the name after
+   `gh secret set` is what the workflow reads:
 
    ```bash
    base64 -i DeveloperID.p12 | gh secret set DEVELOPER_ID_P12_BASE64 --env production
