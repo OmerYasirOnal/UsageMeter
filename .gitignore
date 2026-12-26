@@ -5,6 +5,7 @@ Package.resolved
 
 # Assembled app bundle (build artifact)
 UsageMeter.app/
+UsageMeter Dev.app/
 
 # macOS
 .DS_Store

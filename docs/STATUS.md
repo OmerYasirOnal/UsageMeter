@@ -1,6 +1,6 @@
 # Project status: UsageMeter
 
-_Last updated: 2026-12-23. Read this first when resuming. Older history is in git
+_Last updated: 2026-12-26. Read this first when resuming. Older history is in git
 (`git log -- docs`)._
 
 ## Where things stand
@@ -30,8 +30,21 @@ Nothing has been published or uploaded.
   No `robots.txt` or `llms.txt` on purpose: crawlers ignore the first below the host root,
   and no large search engine uses the second.
 - The store build has no code that starts a program (`UsageMeterDirect` is not linked).
+- Release preparation is on `claude/github-yayin-391508`, on top of the 1.4.0 commits, not
+  pushed: `CHANGELOG.md`, `make dev`, the CI update, a tag workflow that makes a draft
+  release, and the cask script. How it works: [`RELEASING.md`](RELEASING.md). The tag
+  workflow has never run.
 
 ## Before releasing
+
+- [ ] **The menu-bar window of 1.4.0 opens empty** on Yasir's Mac (reported 2026-12-26).
+      Being fixed with the menu-bar redesign; don't release without the fix.
+- [ ] After the redesign, redo the screenshots here (`docs/screenshots/`, `docs/img/`, the
+      App Store set) and check the README's description of the menu bar.
+- [ ] CI has never built the 1.4.0 code (last run: 1.3.0). The first pull request to
+      `main` will tell; it builds with the Xcode of `macos-26`, older than this Mac's.
+- [ ] The personal site's UsageMeter page (repo `portfolio`) describes 1.4.0: merge it only
+      after the release.
 
 - [ ] Choose a public contact email for `docs/support.html` (Apple asks for real contact details).
 - [ ] Click through the real app once: notifications, exports, sign-in help.
@@ -44,7 +57,12 @@ Nothing has been published or uploaded.
       3. Paste `APP_STORE_LISTING.md` and the notes from `APP_STORE_REVIEW_NOTES.md`, replace
          the screenshots, and go through the checklist in the notes.
       4. `UPLOAD=1 ./Scripts/release/build_appstore.sh`, wait for processing, then submit.
-- [ ] GitHub release with `make release-app`, then update the Homebrew cask.
+- [ ] GitHub release and Homebrew cask, steps in [`RELEASING.md`](RELEASING.md). For
+      releases built in GitHub Actions, add its secrets and reviewer first.
+- [ ] GitHub repository settings (proposed, none applied): new description (the old one
+      still says Claude only and "cost"), homepage set to the website, topics `codex`,
+      `chatgpt`, `openai`, `menu-bar`, `token-usage`, unused wiki and projects off, delete
+      merged branches, require CI on `main`, private vulnerability reporting.
 - [ ] Decide whether the old Firebase project is still running and should be deleted.
 
 ## Release credentials (on this Mac, never in the repo)

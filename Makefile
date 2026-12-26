@@ -1,4 +1,4 @@
-.PHONY: build test app run clean release-app icon xcodeproj demo install
+.PHONY: build test app run dev dev-app clean release-app icon xcodeproj demo install
 
 # Build the SwiftPM package (debug).
 build:
@@ -19,6 +19,14 @@ app:
 # Assemble and launch the menu-bar app.
 run:
 	./Scripts/make_app.sh --run
+
+# "UsageMeter Dev.app": a second app with its own bundle ID, to try changes while the
+# installed release keeps running. See docs/RELEASING.md.
+dev-app:
+	./Scripts/make_app.sh --dev
+
+dev:
+	./Scripts/make_app.sh --dev --run
 
 # Build a Developer-ID-signed, notarized, stapled UsageMeter-macOS.zip for the
 # GitHub download (no Gatekeeper warning). Needs a "Developer ID Application"
@@ -44,4 +52,4 @@ install: app
 	@echo "✓ Installed to /Applications/UsageMeter.app: launch from Spotlight or Finder."
 
 clean:
-	rm -rf .build UsageMeter.app
+	rm -rf .build UsageMeter.app "UsageMeter Dev.app"

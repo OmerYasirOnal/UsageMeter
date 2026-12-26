@@ -1,0 +1,7 @@
+# GitHub Pages publishes this folder. These working notes stay in the repository only.
+exclude:
+  - APP_STORE_LISTING.md
+  - APP_STORE_REVIEW_NOTES.md
+  - RELEASING.md
+  - ROADMAP.md
+  - STATUS.md

@@ -18,9 +18,12 @@ SwiftUI, SwiftPM, no Xcode project file).
 ```bash
 make test    # run the headless test suite (must stay green)
 make run     # build + launch the app
+make dev     # the same as a separate "UsageMeter Dev" app, next to your installed one
 make app     # assemble UsageMeter.app
 ```
 
+- Pull requests go to `main`; CI runs the tests and builds every variant. How releases are
+  made: [`docs/RELEASING.md`](docs/RELEASING.md).
 - Put logic in `Sources/UsageMeterKit/` (the headless, testable engine) and keep
   `Sources/UsageMeter/` a thin SwiftUI shell.
 - Add/adjust tests in `Tests/UsageMeterKitTests/` for any engine change. Tests use
