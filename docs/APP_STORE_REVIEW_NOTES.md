@@ -78,15 +78,14 @@ store build with **Show sample data** on, on a tidy menu bar:
 - [ ] The description ends with the "not affiliated" sentence.
 - [ ] The privacy page on GitHub Pages shows version 1.4. It is published from `main`, so
       merge first.
-- [ ] The support page shows a way to contact you (Apple asks for real contact details).
+- [x] The support page shows a way to contact you (Apple asks for real contact details).
 - [ ] App Privacy = "Data Not Collected".
 - [ ] Age rating questionnaire answered again: the location and dating questions became
       mandatory for updates on 2026-11-19. All answers are No or None (4+).
 - [ ] Secondary category **Utilities** is set (the live version has only Developer Tools).
 - [ ] App Review contact: the phone number in international format (`+90…`), required since
       2026-08-19.
-- [ ] China mainland: check the App Compliance page for an ICP number, or take it out of the
-      app's availability.
+- [x] China mainland is not in the app's availability (checked 2026-12-26).
 - [ ] Copyright field: `2026 Omer Yasir Onal`. Content Rights answered. EU trader status set.
 - [ ] The notes in section 1 are pasted.
 - [ ] The build came from `Scripts/release/build_appstore.sh`, which checks the sandbox and

@@ -12,7 +12,9 @@ _Last updated: 2026-12-26. Read this first when resuming. Older history is in gi
 | Mac App Store (app id 6786227263) | 1.2.1 | 1.3.0 was rejected on 2026-08-06 under 4.1(c), for "Claude" in the subtitle |
 
 **1.4.0 (build 12) is ready on `feat/multi-provider-chatgpt-agy` and not released.**
-Nothing has been published or uploaded.
+On 2026-12-26 build 12 was uploaded to App Store Connect and the 1.4.0 version page was filled
+in (texts, five screenshots, review notes, build, subtitle without "Claude"). It is
+"Prepare for Submission": not submitted. Nothing else has been published.
 
 Added on 2026-12-26: tokens per limit window (popover and Limits),
 the light `get_usage` request for Claude limits (0.3 s of CPU against 8 s), no log walking
@@ -44,8 +46,7 @@ Waiting on the owner: "hazır" before any push or GitHub setting (commands in `R
   1.4 work, not measured against 1.3.) With the Odak popover the installed app showed 55 MB,
   62 MB at peak, after 80 minutes (2026-12-26).
 - `docs/` is the public site (`index.html`, `support.html`, `privacy.html`, `404.html`).
-  No `robots.txt` or `llms.txt` on purpose: crawlers ignore the first below the host root,
-  and no large search engine uses the second.
+  No `robots.txt` on purpose: crawlers ignore it below the host root.
 - The store build has no code that starts a program (`UsageMeterDirect` is not linked).
 - The menu-bar redesign and the release preparation (`CHANGELOG.md`, `make dev`, the CI
   update, a tag workflow that makes a draft release, the cask script) are both merged into
@@ -54,19 +55,20 @@ Waiting on the owner: "hazır" before any push or GitHub setting (commands in `R
 
 ## Before releasing
 
-- [ ] Choose a public contact email for `docs/support.html` (Apple asks for real contact details).
-- [ ] Retake `docs/img/popover*.webp`, `docs/img/dashboard*.webp`, `docs/screenshots/*.png`
-      (the README uses them) and the store screenshots: they show the old design.
 - [ ] Click through the real app once: notifications, exports, sign-in help.
-- [ ] Sandboxed build: grant both folders by hand, then remove one again.
-- [ ] VoiceOver pass over the popover and the Daily Log.
+- [x] Sandboxed build, by hand on 2026-12-26: granting, removing and granting again works and
+      survives a relaunch. Only the two folders can be read, and nothing can be written after a
+      relaunch.
+- [ ] VoiceOver by ear. Only the labels were checked: Daily Log and Settings in the running
+      app, the popover in the code.
 - [ ] App Store, in this order:
       1. Merge to `main`, so the site, support page and 1.4 privacy page are live. The app
-         links to them.
-      2. In App Store Connect create version 1.4.0 (or reuse the rejected 1.3.0 record).
-      3. Paste `APP_STORE_LISTING.md` and the notes from `APP_STORE_REVIEW_NOTES.md`, replace
-         the screenshots, and go through the checklist in the notes.
-      4. `UPLOAD=1 ./Scripts/release/build_appstore.sh`, wait for processing, then submit.
+         and the store page link to them; on 2026-12-26 `support.html` was still a 404.
+      2. Press "Update Review" on the 1.4.0 page. Release after approval is automatic.
+      China mainland is already "Not Available", so its declarations are not needed; App Store
+      Connect shows the notices anyway.
+- [ ] Next version: `resetCache()` does not reset `LiveUsageTracker`. With an extra Claude folder
+      added, removing `~/.claude` keeps its last 5 hours in memory until the app quits.
 - [ ] GitHub release and Homebrew cask, steps in [`RELEASING.md`](RELEASING.md). For
       releases built in GitHub Actions, add its secrets and reviewer first.
 - [ ] GitHub repository settings (proposed, none applied): new description (the old one
