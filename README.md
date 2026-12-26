@@ -35,7 +35,7 @@ found on your Mac, and you can switch each one on or off.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter popover with sample data: one card of limits per provider">
+  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter popover with sample data: the limits of each provider">
 </p>
 
 ---

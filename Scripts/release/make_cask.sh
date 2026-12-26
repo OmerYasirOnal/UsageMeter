@@ -4,8 +4,11 @@
 #   ./Scripts/release/make_cask.sh [UsageMeter-macOS.zip]
 # Use the very zip that was uploaded: its sha256 goes into the cask.
 set -euo pipefail
+# A path you give is relative to where you stand; the default is the zip in the repository.
+zip="${1:-}"
+[[ -z "$zip" || "$zip" == /* ]] || zip="$PWD/$zip"
 cd "$(dirname "$0")/../.."
-zip="${1:-UsageMeter-macOS.zip}"
+zip="${zip:-UsageMeter-macOS.zip}"
 [[ -f "$zip" ]] || { echo "✗ $zip not found." >&2; exit 1; }
 version="$(sed -n 1p VERSION)"
 sha="$(shasum -a 256 "$zip" | cut -d' ' -f1)"

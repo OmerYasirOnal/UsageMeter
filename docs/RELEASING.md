@@ -26,23 +26,30 @@ also be started by hand on any branch (Actions › CI › Run workflow).
 2. Open a pull request to `main`; merge when CI is green. **Merging publishes the site.**
 3. Build the release, one of:
    - **In GitHub Actions** (needs the secrets below):
-     `git tag vX.Y.Z origin/main && git push origin vX.Y.Z`
-   - **On this Mac:** `make release-app`, then
+     `git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`
+   - **On this Mac**, with the merged `main` checked out: `make release-app`, then
      `gh release create vX.Y.Z UsageMeter-macOS.zip --draft --target main --title "UsageMeter X.Y.Z" --notes "$(./Scripts/release/notes.sh)"`
 4. Both make a **draft**. Download its zip, open the app once, then press Publish. From
    that moment the in-app update check offers it.
 5. Homebrew: `./Scripts/release/make_cask.sh <the published zip>` prints the new
    `Casks/usagemeter.rb` for `OmerYasirOnal/homebrew-tap`. (The Actions run shows it in its
    summary.)
-6. App Store: `UPLOAD=1 ./Scripts/release/build_appstore.sh`, then the checklist in
-   [`APP_STORE_REVIEW_NOTES.md`](APP_STORE_REVIEW_NOTES.md). This stays on the Mac.
+6. App Store, on this Mac. The upload needs the IDs of the App Store Connect API key:
+
+   ```bash
+   ASC_API_KEY_ID=... ASC_API_ISSUER_ID=... UPLOAD=1 ./Scripts/release/build_appstore.sh
+   ```
+
+   Then the checklist in [`APP_STORE_REVIEW_NOTES.md`](APP_STORE_REVIEW_NOTES.md).
 
 ## One-time setup for releases in GitHub Actions
 
 Not needed for releases built on this Mac. Only the account holder should do this.
 
-1. Repository › Settings › Environments › `production`: add yourself as **required
-   reviewer**, so no run can use the secrets without your approval.
+1. The `production` environment **does not exist yet**. Create it (repository › Settings ›
+   Environments › New environment) and add yourself as **required reviewer**, so no run can
+   use the secrets without your approval. Without this step GitHub creates it unprotected on
+   the first tag.
 2. In Keychain Access, export the "Developer ID Application" certificate **with its private
    key** as a `.p12` with a password.
 3. Create an App Store Connect API key for notarizing (role Developer is enough).

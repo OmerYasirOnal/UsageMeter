@@ -65,8 +65,8 @@ change any time. Limits: subtitle 30, promotional text 170, keywords 100 charact
 > • A new dashboard built around your projects: Daily Log, Live, Heatmap, Compare and Insights.
 > • Codex: token history and your ChatGPT limits, after you grant access to ~/.codex.
 > • More accurate totals: work done by subagents is included and long replies are counted in full, so numbers are higher than before.
-> • Exact model versions, for any date range.
-> • Much lower memory use, and a first scan about three times faster.
+> • Exact model versions, over 7, 30 or 90 days or all time.
+> • A simpler menu bar and popover, and low memory use while it waits.
 > • Clearer empty screens and better VoiceOver support.
 
 **Support URL:** https://omeryasironal.github.io/UsageMeter/support.html

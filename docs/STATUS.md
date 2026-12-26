@@ -25,7 +25,8 @@ Nothing has been published or uploaded.
 - Subagent tokens are counted, and the last line of a streamed reply counts instead of the
   first, so totals are higher than in 1.3.
 - Memory: idle about 35 to 50 MB instead of about 210, first scan peaks near 110 MB instead
-  of about 490. First scan of about 9 GB: 8 s instead of 23 s.
+  of about 490. First scan of about 9 GB: 8 s instead of 23 s. (Compared with the earlier
+  1.4 work, not measured against 1.3.)
 - `docs/` is the public site (`index.html`, `support.html`, `privacy.html`, `404.html`).
   No `robots.txt` or `llms.txt` on purpose: crawlers ignore the first below the host root,
   and no large search engine uses the second.
@@ -36,15 +37,6 @@ Nothing has been published or uploaded.
   workflow has never run.
 
 ## Before releasing
-
-- [ ] **The menu-bar window of 1.4.0 opens empty** on Yasir's Mac (reported 2026-12-26).
-      Being fixed with the menu-bar redesign; don't release without the fix.
-- [ ] After the redesign, redo the screenshots here (`docs/screenshots/`, `docs/img/`, the
-      App Store set) and check the README's description of the menu bar.
-- [ ] CI has never built the 1.4.0 code (last run: 1.3.0). The first pull request to
-      `main` will tell; it builds with the Xcode of `macos-26`, older than this Mac's.
-- [ ] The personal site's UsageMeter page (repo `portfolio`) describes 1.4.0: merge it only
-      after the release.
 
 - [ ] Choose a public contact email for `docs/support.html` (Apple asks for real contact details).
 - [ ] Click through the real app once: notifications, exports, sign-in help.
@@ -63,6 +55,15 @@ Nothing has been published or uploaded.
       still says Claude only and "cost"), homepage set to the website, topics `codex`,
       `chatgpt`, `openai`, `menu-bar`, `token-usage`, unused wiki and projects off, delete
       merged branches, require CI on `main`, private vulnerability reporting.
+- [ ] **The menu-bar window of 1.4.0 opens empty** on Yasir's Mac (reported 2026-12-26).
+      Fixed in the menu-bar redesign branch, which is not merged yet; don't release without
+      it. `CHANGELOG.md` already describes the redesign.
+- [ ] CI has never built the 1.4.0 code (last run: 1.3.0). The first pull request to
+      `main` will tell; it builds with the Xcode of `macos-26`, older than this Mac's.
+- [ ] After merging, check that `/STATUS.md` on the website gives 404. Today the working
+      notes are served there; they stay readable in the public repository either way.
+- [ ] The personal site's UsageMeter page (repo `portfolio`) describes 1.4.0: merge it only
+      after the release.
 - [ ] Decide whether the old Firebase project is still running and should be deleted.
 
 ## Release credentials (on this Mac, never in the repo)

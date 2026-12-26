@@ -14,7 +14,12 @@ your projects.
   (`claude`, `codex`, `agy`). Each provider can be switched on or off.
 - **Codex token history**, by day, project and model, next to Claude Code.
 - **A new dashboard:** Daily Log, Live, Heatmap, Compare and Insights, with exact model
-  versions and any date range.
+  versions, over 7, 30 or 90 days or all time.
+- **The menu bar names each provider** with its fullest limit (`Claude 42%  GPT 58%`), and a
+  colored ring joins from 75%. Choose which providers appear, or show only the highest
+  limit, today's tokens or just the ring.
+- **A simpler popover:** for each provider the limit that will stop you first and the
+  fullest one of the other kind, then today's tokens.
 - **Connect Claude Code** (only if Claude Code can't be asked directly): reads limits from
   its status line, keeps the status line you have, and can be removed.
 - An overview of your MCP servers and skills (GitHub and Homebrew download only).
@@ -23,9 +28,14 @@ your projects.
 
 - **Totals are higher than in 1.3, because they are more accurate:** work done by subagents
   is included, and a long reply counts in full.
-- **Much less memory:** about 35 to 50 MB when idle instead of about 210, and a first scan
-  of 9 GB of logs in about 8 seconds instead of 23.
+- **Light on memory:** about 35 to 50 MB when idle, and a first scan of 9 GB of logs took
+  about 8 seconds.
 - Clearer empty screens and better VoiceOver support.
+
+### Changed
+
+- **Heatmap, Compare, MCP & Skills and Team start switched off**, so the sidebar begins with
+  the essentials. Switch them on under *More* in the sidebar or in Settings.
 
 ### Removed
 
