@@ -11,10 +11,12 @@ _Last updated: 2026-12-27. Read this first when resuming. Older history is in gi
 | Homebrew (`OmerYasirOnal/homebrew-tap`) | 1.3.0 | the cask needs a new version and sha256 per release |
 | Mac App Store (app id 6786227263) | 1.2.1 | 1.3.0 was rejected on 2026-08-06 under 4.1(c), for "Claude" in the subtitle |
 
-**1.4.0 (build 13) is ready on `feat/multi-provider-chatgpt-agy` and not released.**
+**1.4.0 (build 13) is on `main` since 2026-12-27 (merge c419c16) and the website is live. The app itself
+is not released: the site describes 1.4.0 while its download is still 1.3.0.** GitHub's CI had not run
+yet at the merge (no free Mac runner); all its steps passed on the owner's Mac.
 On 2026-12-26 build 12 was uploaded to App Store Connect and the 1.4.0 version page was filled
 in (texts, five screenshots, review notes, build, subtitle without "Claude"). It is
-"Prepare for Submission": not submitted. Nothing else has been published.
+"Prepare for Submission": not submitted.
 **Build 12 is out of date:** build 13 and the redrawn screenshots have to be uploaded first.
 
 Changed on 2026-12-27, in build 13:
@@ -70,8 +72,7 @@ Waiting on the owner: "hazır" before any push or GitHub setting (commands in `R
 - [ ] VoiceOver by ear. Only the labels were checked: Daily Log and Settings in the running
       app, the popover in the code.
 - [ ] App Store, in this order:
-      1. Merge to `main`, so the site, support page and 1.4 privacy page are live. The app
-         and the store page link to them; on 2026-12-26 `support.html` was still a 404.
+      1. Done on 2026-12-27: the site, support page and 1.4 privacy page are live.
       2. Upload build 13 and the five new screenshots, and select the build on the page.
       3. Press "Update Review" on the 1.4.0 page. Release after approval is automatic.
       China mainland is already "Not Available", so its declarations are not needed; App Store
