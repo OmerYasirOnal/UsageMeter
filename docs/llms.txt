@@ -1,6 +1,6 @@
 # UsageMeter
 
-> Know what's left. See where it went. Free, open-source (MIT) Mac menu-bar app that shows how close you are to your Claude, ChatGPT and AGY limits, and how many tokens Claude Code and Codex used by day, project and model. Native Swift app for macOS 15 or later. No account, no analytics, no server.
+> Free, open-source (MIT) Mac menu-bar app that shows how close you are to your Claude, ChatGPT and AGY limits, and how many tokens Claude Code and Codex used by day, project and model. Native Swift app for macOS 15 or later. No account, no analytics, no server.
 
 - Limits: 5-hour and weekly limits with reset times for Claude, ChatGPT and AGY, asked from the `claude`, `codex` and `agy` commands. Claude limits need a paid plan and Claude Code 2.1.355 or later.
 - Tokens per window: tokens this Mac has spent since the current 5-hour and weekly windows began, for Claude and ChatGPT.

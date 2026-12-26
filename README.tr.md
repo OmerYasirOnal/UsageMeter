@@ -4,8 +4,6 @@
 
 <h1 align="center">UsageMeter</h1>
 
-<p align="center"><strong>Ne kaldı, nereye gitti?</strong></p>
-
 **Claude Code ve Codex token kullanımınızı** güne, projeye ve modele göre gösteren,
 limitlerinize ne kadar yaklaştığınızı söyleyen ücretsiz, açık kaynak bir **macOS menü
 çubuğu uygulaması**. Mac'inizde zaten duran kayıtları okur, mesajlarınızı asla saklamaz.

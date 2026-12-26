@@ -4,8 +4,6 @@
 
 <h1 align="center">UsageMeter</h1>
 
-<p align="center"><strong>Know what's left. See where it went.</strong></p>
-
 A free, open-source **macOS menu-bar app** that shows your **Claude Code and Codex token
 usage** by day, project and model, and how close you are to your limits. It reads the logs
 already on your Mac and never keeps your messages.
