@@ -9,16 +9,27 @@ import Testing
         })
     }
 
-    @Test func theFullestLimitLeads() throws {
-        let focus = try #require(LimitFocus([
-            usage(.claude, [("Session", 42), ("Weekly", 61)]),
-            usage(.chatgpt, [("5-Hour Limit", 58)]),
-        ]))
-        #expect(focus.hero.provider == .claude)
-        #expect(focus.hero.metric.label == "Weekly")
-        #expect(focus.others.map(\.provider) == [.chatgpt])
+    @Test func theFullestLimitLeadsWhicheverKindItIs() throws {
+        let usages = [usage(.claude, [("5-Hour Limit", 25), ("Weekly", 88), ("Weekly Opus", 10)]),
+                      usage(.chatgpt, [("5-Hour Limit", 3), ("Weekly Limit", 18)])]
+        let focus = try #require(LimitFocus(usages))
+        #expect(focus.hero.id == "claude-Weekly")
+        // Unasked: the other window of the same account, and the fullest one of the others.
+        #expect(focus.cards.map(\.id) == ["claude-5-Hour Limit", "chatgpt-Weekly Limit"])
         #expect(focus.isPinned == false)
         #expect(focus.unseen.isEmpty)
+
+        let short = try #require(LimitFocus([usage(.claude, [("5-Hour Limit", 92), ("Weekly", 88)])]))
+        #expect(short.hero.id == "claude-5-Hour Limit")
+    }
+
+    @Test func onlyTheChosenLimitsBecomeCards() throws {
+        let usages = [usage(.claude, [("5-Hour Limit", 25), ("Weekly", 60)]),
+                      usage(.chatgpt, [("5-Hour Limit", 3), ("Weekly Limit", 18)])]
+        let focus = try #require(LimitFocus(usages, chosen: ["chatgpt-5-Hour Limit", "gone"]))
+        #expect(focus.hero.id == "claude-Weekly")
+        #expect(focus.cards.map(\.id) == ["chatgpt-5-Hour Limit"])
+        #expect(try #require(LimitFocus(usages, chosen: [])).cards.isEmpty)
     }
 
     @Test func aTieFollowsTheProviderOrder() throws {
@@ -26,31 +37,22 @@ import Testing
         #expect(focus.hero.provider == .claude)
     }
 
-    @Test func aPickedProviderLeadsAndTheClosestBecomesACard() throws {
+    @Test func aPickedLimitLeadsAndTheClosestBecomesACard() throws {
         let usages = [usage(.claude, [("Session", 80)]), usage(.chatgpt, [("Weekly", 10)])]
-        let focus = try #require(LimitFocus(usages, picked: .chatgpt))
+        let focus = try #require(LimitFocus(usages, chosen: ["chatgpt-Weekly"], picked: "chatgpt-Weekly"))
         #expect(focus.hero.provider == .chatgpt)
-        #expect(focus.closest == .claude)
+        #expect(focus.closest.provider == .claude)
         #expect(focus.isPinned)
-        #expect(focus.others.map(\.provider) == [.claude])
-    }
-
-    @Test func aPickWithoutLimitsFallsBackToTheClosest() throws {
-        let focus = try #require(LimitFocus([usage(.claude, [("Session", 30)])], picked: .antigravity))
-        #expect(focus.hero.provider == .claude)
-        #expect(focus.isPinned == false)
-        #expect(focus.others.isEmpty)
+        #expect(focus.cards.map(\.provider) == [.claude])
+        // Gone now: back to the closest.
+        #expect(try #require(LimitFocus(usages, picked: "gone")).isPinned == false)
     }
 
     @Test func nothingNearALimitIsLeftOut() throws {
-        let focus = try #require(LimitFocus([
-            usage(.claude, [("Session", 95), ("Weekly", 80), ("Weekly Opus", 78)]),
-            usage(.chatgpt, [("5-Hour Limit", 91), ("Weekly Limit", 76), ("Extra", 12)]),
-        ]))
-        // Claude: Session is large, Weekly is the line under it, Weekly Opus has no place.
-        // ChatGPT: the card shows the 5-hour one only.
-        #expect(focus.unseen.map(\.metric.label) == ["Weekly Opus", "Weekly Limit"])
-        #expect(focus.unseen.map(\.provider) == [.claude, .chatgpt])
+        let usages = [usage(.claude, [("Session", 95), ("Weekly", 80), ("Weekly Opus", 78)]),
+                      usage(.chatgpt, [("5-Hour Limit", 91), ("Weekly Limit", 76), ("Extra", 12)])]
+        #expect(try #require(LimitFocus(usages)).unseen.map(\.metric.label) == ["Weekly Opus", "Weekly Limit"])
+        #expect(try #require(LimitFocus(usages, chosen: [])).unseen.count == 4)
     }
 
     @Test func noLimitsNoFocus() {

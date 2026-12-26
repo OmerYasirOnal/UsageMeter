@@ -47,7 +47,7 @@ change any time. Limits: subtitle 30, promotional text 170, keywords 100 charact
 >
 > HOW IT WORKS
 >
-> UsageMeter lives in the menu bar and stays out of the Dock unless a window is open. It asks for access to your ~/.claude folder, your ~/.codex folder, or both, through the standard macOS dialog. "Show sample data" in Settings lets you look around first.
+> UsageMeter lives in the menu bar and stays out of the Dock. It asks for access to your ~/.claude folder, your ~/.codex folder, or both, through the standard macOS dialog. "Show sample data" in Settings lets you look around first.
 >
 > Free, with no in-app purchases. Requires macOS 15 or later.
 >

@@ -70,8 +70,8 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
   triangle inside, from 90% red with an exclamation mark. If you prefer text, choose
   the highest limit or every provider by name in Settings (the gauge then joins only from
   75%), or today's tokens beside the gauge.
-- **Popover**: the limit closest to full as a large gauge with its reset time, the other
-  providers as cards you can click to bring forward, a warning when your pace would reach a
+- **Popover**: what is left of the limit closest to full, 5-hour or weekly, on a large gauge
+  with its reset time, the other limits you choose in Settings as cards, a warning when your pace would reach a
   limit before it resets, the tokens this Mac has spent in the current 5-hour and weekly
   windows, and today's tokens.
 - **Daily log**: tokens per day, split by project or exact model. Click a day, project or

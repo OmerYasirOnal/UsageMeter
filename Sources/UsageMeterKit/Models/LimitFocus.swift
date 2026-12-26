@@ -15,50 +15,52 @@ public enum LimitLevel: Int, Sendable, Comparable {
     public static func < (lhs: LimitLevel, rhs: LimitLevel) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// What the popover puts in front: one provider's fullest limit large, the other
-/// providers small, and nothing at or near a limit left out.
+/// What the popover shows: the limit closest to full large, 5-hour or weekly, the limits
+/// the user chose small, and nothing at or near a limit left out.
 public struct LimitFocus: Sendable, Equatable {
     public struct Entry: Sendable, Equatable, Identifiable {
         public var usage: ProviderUsage
-        /// The provider's fullest limit.
         public var metric: ProviderLimitMetric
-        public var id: AIProvider { usage.provider }
+        public var id: String { metric.id }
         public var provider: AIProvider { usage.provider }
     }
 
-    /// The provider shown large.
+    /// The limit shown large.
     public var hero: Entry
-    /// The provider closest to a limit; `hero` unless the user picked another one.
-    public var closest: AIProvider
-    /// The other providers, in the order given.
-    public var others: [Entry]
-    /// Limits from 75% that neither the large view nor a small card shows.
-    public var unseen: [(provider: AIProvider, metric: ProviderLimitMetric)]
+    /// The limit closest to full; `hero` unless the user clicked another one.
+    public var closest: Entry
+    /// The small ones, in the providers' order.
+    public var cards: [Entry]
+    /// Limits from 75% that have no place above.
+    public var unseen: [Entry]
 
-    public var isPinned: Bool { hero.provider != closest }
+    public var isPinned: Bool { hero.id != closest.id }
 
-    /// Nil without any limit. `picked` is ignored when that provider has no limits now.
-    public init?(_ usages: [ProviderUsage], picked: AIProvider? = nil) {
-        let entries = usages.compactMap { usage in
-            usage.bindingMetric.map { Entry(usage: usage, metric: $0) }
-        }
-        // `max` keeps the first of equals, so a tie follows the providers' fixed order.
-        guard let fullest = entries.max(by: { $0.metric.metric.percent < $1.metric.metric.percent }) else { return nil }
-        let hero = entries.first { $0.provider == picked } ?? fullest
+    /// Nil without any limit. `chosen` holds the ids of the limits to show small, nil for
+    /// the automatic choice. `picked` is ignored when that limit has no reading now.
+    public init?(_ usages: [ProviderUsage], chosen: Set<String>? = nil, picked: String? = nil) {
+        let all = usages.flatMap { usage in usage.metrics.map { Entry(usage: usage, metric: $0) } }
+        guard let closest = Self.fullest(all) else { return nil }
+        let hero = all.first { $0.id == picked } ?? closest
+        let small = (chosen ?? Self.automaticChoice(usages)).union([closest.id])
         self.hero = hero
-        closest = fullest.provider
-        others = entries.filter { $0.provider != hero.provider }
-        unseen = entries.flatMap { entry -> [(AIProvider, ProviderLimitMetric)] in
-            var shown: Set<String> = [entry.metric.id]
-            if entry.provider == hero.provider, let companion = entry.usage.companionMetric { shown.insert(companion.id) }
-            return entry.usage.metrics
-                .filter { LimitLevel(percent: $0.metric.percent) > .normal && !shown.contains($0.id) }
-                .map { (entry.provider, $0) }
+        self.closest = closest
+        cards = all.filter { $0.id != hero.id && small.contains($0.id) }
+        unseen = all.filter {
+            LimitLevel(percent: $0.metric.metric.percent) > .normal && $0.id != hero.id && !small.contains($0.id)
         }
     }
 
-    public static func == (lhs: LimitFocus, rhs: LimitFocus) -> Bool {
-        lhs.hero == rhs.hero && lhs.closest == rhs.closest && lhs.others == rhs.others
-            && lhs.unseen.map(\.metric) == rhs.unseen.map(\.metric)
+    /// Both kinds of window of the provider closest to a limit, and the fullest limit of the others.
+    public static func automaticChoice(_ usages: [ProviderUsage]) -> Set<String> {
+        let closest = fullest(usages.flatMap { usage in usage.metrics.map { Entry(usage: usage, metric: $0) } })
+        return Set(usages.flatMap { usage in
+            [usage.bindingMetric?.id, usage.provider == closest?.provider ? usage.companionMetric?.id : nil].compactMap { $0 }
+        })
+    }
+
+    /// The first of equals, so that a tie follows the providers' fixed order.
+    private static func fullest(_ entries: [Entry]) -> Entry? {
+        entries.max { $0.metric.metric.percent < $1.metric.metric.percent }
     }
 }

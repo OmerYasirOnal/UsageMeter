@@ -42,6 +42,8 @@ private let fixedNow = TestTime.date("2026-06-30T12:00:00Z")
 
     @Test func displayPercentClampsAndRounds() {
         #expect(UsageMetric(percent: 42.6).displayPercent == 43)
+        #expect(UsageMetric(percent: 42.5).displayPercent + UsageMetric(percent: 42.5).displayPercentLeft == 100)
+        #expect(UsageMetric(percent: 130).displayPercentLeft == 0)
         #expect(UsageMetric(percent: -5).displayPercent == 0)
     }
 }

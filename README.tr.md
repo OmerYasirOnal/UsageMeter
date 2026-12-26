@@ -56,8 +56,8 @@ brew install --cask omeryasironal/tap/usagemeter
 - **Menü çubuğu:** en dolu limitiniz kadar dolan küçük bir gösterge. %75'ten itibaren
   üçgenli sarı, %90'dan itibaren ünlemli kırmızı olur. İsterseniz ayarlardan yazılı
   görünüm ya da bugünkü token seçilebilir.
-- **Menü penceresi:** dolmaya en yakın limit büyük bir göstergede sıfırlanma zamanıyla,
-  diğer sağlayıcılar kart olarak, 5 saatlik ve haftalık pencerede bu Mac'in harcadığı token,
+- **Menü penceresi:** 5 saatlik ya da haftalık, dolmaya en yakın limitten ne kadar kaldığı büyük bir
+  göstergede sıfırlanma zamanıyla, Ayarlar'dan seçtiğiniz diğer limitler kart olarak, 5 saatlik ve haftalık pencerede bu Mac'in harcadığı token,
   bugünkü token ve bu hızla limit erken dolacaksa uyarı.
 - **Daily Log:** günlük token, projeye ya da tam modele göre.
 - **Live:** şu anda hangi proje ve modelin, ne hızla token harcadığı.

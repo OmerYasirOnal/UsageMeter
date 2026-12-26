@@ -1,6 +1,6 @@
 # Project status: UsageMeter
 
-_Last updated: 2026-12-26. Read this first when resuming. Older history is in git
+_Last updated: 2026-12-27. Read this first when resuming. Older history is in git
 (`git log -- docs`)._
 
 ## Where things stand
@@ -11,10 +11,18 @@ _Last updated: 2026-12-26. Read this first when resuming. Older history is in gi
 | Homebrew (`OmerYasirOnal/homebrew-tap`) | 1.3.0 | the cask needs a new version and sha256 per release |
 | Mac App Store (app id 6786227263) | 1.2.1 | 1.3.0 was rejected on 2026-08-06 under 4.1(c), for "Claude" in the subtitle |
 
-**1.4.0 (build 12) is ready on `feat/multi-provider-chatgpt-agy` and not released.**
+**1.4.0 (build 13) is ready on `feat/multi-provider-chatgpt-agy` and not released.**
 On 2026-12-26 build 12 was uploaded to App Store Connect and the 1.4.0 version page was filled
 in (texts, five screenshots, review notes, build, subtitle without "Claude"). It is
 "Prepare for Submission": not submitted. Nothing else has been published.
+**Build 12 is out of date:** build 13 and the redrawn screenshots have to be uploaded first.
+
+Changed on 2026-12-27, in build 13:
+- Claude limits were wrong: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` made Claude Code answer
+  with an old copy or nothing, and the app then showed a three-day-old status line file.
+  The setting is gone, and a file older than the last live answer or 12 hours is ignored.
+- The popover shows what is left; the limits beside the closest one are chosen in Settings.
+- No Dock icon, also while a window is open (so the windows are not in Cmd+Tab either).
 
 Added on 2026-12-26: tokens per limit window (popover and Limits),
 the light `get_usage` request for Claude limits (0.3 s of CPU against 8 s), no log walking
@@ -35,8 +43,8 @@ Waiting on the owner: "hazır" before any push or GitHub setting (commands in `R
 - The menu bar shows only a gauge, filled to the fullest limit: the system color with a dot,
   amber with a triangle from 75%, red with an exclamation mark from 90%. It is never animated.
   Names, percentages and tokens are choices in Settings. The popover ("Odak", chosen by
-  Yasir from three designs) shows the limit closest to full large, the other providers as
-  cards, and today's total. Nothing in it repeats: the dial moves on opening and on a click
+  Yasir from three designs) shows the limit closest to full large, the limits chosen in
+  Settings as cards, and today's total. Nothing in it repeats: the dial moves on opening and on a click
   only. Heatmap, Compare, MCP & Skills and Team are off until switched on: the most-upvoted
   complaint about similar apps is that they are bloated.
 - Subagent tokens are counted, and the last line of a streamed reply counts instead of the
@@ -64,7 +72,8 @@ Waiting on the owner: "hazır" before any push or GitHub setting (commands in `R
 - [ ] App Store, in this order:
       1. Merge to `main`, so the site, support page and 1.4 privacy page are live. The app
          and the store page link to them; on 2026-12-26 `support.html` was still a 404.
-      2. Press "Update Review" on the 1.4.0 page. Release after approval is automatic.
+      2. Upload build 13 and the five new screenshots, and select the build on the page.
+      3. Press "Update Review" on the 1.4.0 page. Release after approval is automatic.
       China mainland is already "Not Available", so its declarations are not needed; App Store
       Connect shows the notices anyway.
 - [ ] Next version: `resetCache()` does not reset `LiveUsageTracker`. With an extra Claude folder

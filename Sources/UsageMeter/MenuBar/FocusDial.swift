@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The popover's three-quarter dial, with marks where the warning (one) and critical
-/// (two) steps begin and a dot at the end of the filled part.
+/// The popover's three-quarter dial, filled to what is left of a limit, with marks where
+/// the warning (one) and critical (two) steps begin and a dot at the end of the filled part.
 ///
 /// Drawn with Core Animation layers on purpose: the sweep then runs in the system's
 /// render server, while a SwiftUI animation recomputes the view on every frame.
@@ -98,8 +98,8 @@ struct FocusDial: NSViewRepresentable {
                 }
                 return path
             }
-            warningMark.path = marks([0.75])
-            criticalMarks.path = marks([0.89, 0.91])
+            warningMark.path = marks([0.25])
+            criticalMarks.path = marks([0.09, 0.11])
             CATransaction.commit()
         }
 

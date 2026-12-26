@@ -36,7 +36,7 @@ struct DashboardView: View {
         }
         .frame(minWidth: 1040, minHeight: 680)
         .tint(Theme.accent)
-        .managesActivationPolicy()
+        .comesToFront()
         .onChange(of: historyProviders) { _, visible in
             if let provider = state.provider, !visible.contains(provider) { state.provider = nil }
         }
@@ -120,7 +120,7 @@ struct DashboardView: View {
                 Divider().padding(.horizontal, 12)
                 Button { state.section = .limits } label: {
                     VStack(alignment: .leading, spacing: 8) {
-                        SectionLabel(text: "Highest limit")
+                        SectionLabel(text: "Highest limit, used")
                         ForEach(limited) { limitRow($0) }
                     }
                     .contentShape(Rectangle())

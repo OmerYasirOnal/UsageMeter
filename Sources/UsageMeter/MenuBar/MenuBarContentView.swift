@@ -4,8 +4,8 @@ import UsageMeterKit
 
 /// The popover shown when the menu-bar item is clicked.
 ///
-/// Built for a 2-second glance: the limit closest to full as a gauge, the other
-/// providers as cards, then today's tokens. The rest is in the dashboard.
+/// Built for a 2-second glance: the limit closest to full as a gauge, the
+/// chosen ones as cards, then today's tokens. The rest is in the dashboard.
 struct MenuBarContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -22,7 +22,7 @@ struct MenuBarContentView: View {
             statusIncidentRow
 
             if !liveUsages.isEmpty {
-                LimitFocusView(usages: liveUsages, paceWarnings: paceWarnings) {
+                LimitFocusView(usages: liveUsages, chosen: model.settings.popoverLimits, paceWarnings: paceWarnings) {
                     model.snapshot.windowSpend(for: $0, now: $1)
                 }
             }

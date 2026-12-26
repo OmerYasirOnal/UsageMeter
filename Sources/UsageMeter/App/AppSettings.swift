@@ -23,6 +23,8 @@ struct AppSettings: Equatable {
     var menuBarReadout: MenuBarReadout = .iconOnly
     /// Providers left out of the menu bar, though still shown everywhere else.
     var menuBarHiddenProviders: Set<AIProvider> = []
+    /// Limits the popover shows beside the closest one, by id; nil for the automatic choice.
+    var popoverLimits: Set<String>?
     /// Dashboard sections that are off until the user asks for them.
     var extraSections: Set<DashboardSection> = []
     /// Notify at 75/90% and when on track to hit a limit before reset.
@@ -68,6 +70,7 @@ struct AppSettings: Equatable {
         static let launchAtLogin = "settings.launchAtLogin"
         static let menuBarReadout = "settings.menuBarReadout"
         static let menuBarHiddenProviders = "settings.menuBarHiddenProviders"
+        static let popoverLimits = "settings.popoverLimits"
         static let extraSections = "settings.extraDashboardSections"
         /// Set once `highest` has been read as the old default; see `MenuBarReadout.restored`.
         static let ringIsDefault = "migration.menuBarRing.v1"
@@ -131,6 +134,7 @@ struct AppSettings: Equatable {
             defaults.set(settings.menuBarHiddenProviders.map(\.rawValue).sorted(), forKey: Keys.menuBarHiddenProviders)
             defaults.set(true, forKey: Keys.ringIsDefault)
         }
+        settings.popoverLimits = defaults.stringArray(forKey: Keys.popoverLimits).map(Set.init)
         if let extra = defaults.stringArray(forKey: Keys.extraSections) {
             settings.extraSections = Set(extra.compactMap(DashboardSection.init))
         }
@@ -156,6 +160,7 @@ struct AppSettings: Equatable {
         defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
         defaults.set(menuBarReadout.rawValue, forKey: Keys.menuBarReadout)
         defaults.set(menuBarHiddenProviders.map(\.rawValue).sorted(), forKey: Keys.menuBarHiddenProviders)
+        defaults.set(popoverLimits?.sorted(), forKey: Keys.popoverLimits)   // nil removes it
         defaults.set(extraSections.map(\.rawValue).sorted(), forKey: Keys.extraSections)
         defaults.set(notificationsEnabled, forKey: Keys.notifications)
         defaults.set(dailyBudgetTokens, forKey: Keys.dailyBudgetTokens)

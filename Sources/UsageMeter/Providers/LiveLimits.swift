@@ -10,13 +10,14 @@ actor ClaudeCLILimits {
 
     func fetch() async -> AccountUsage? {
         guard let binary = CommandLineTool.locate("claude"), await isSupported(binary) else { return nil }
-        // No settings, tools, MCP servers or saved session, and none of the traffic
-        // Claude Code adds on its own (update checks, telemetry).
+        // No settings, tools, MCP servers or saved session, no update check, no telemetry.
+        // Not CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: with it Claude Code (2.1.358) never
+        // asks for the limits and answers with the copy it saved last, or with nothing.
         let outcome = await CommandLineTool.run(binary, [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", ""
         ], timeout: 30, conversation: .init(lines: [ClaudeUsageReport.request], until: ClaudeUsageReport.answerMarker),
-        environment: ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"])
+        environment: ["DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1", "DISABLE_AUTOUPDATER": "1"])
         guard case .exited(_, let answer, _) = outcome else { return nil }
         return ClaudeUsageReport.decode(answer)
     }

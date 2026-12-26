@@ -60,7 +60,7 @@ extension EngineSnapshot {
                   let resetsAt = metric.resetsAt, resetsAt > now else { return nil }
             return recent.tokens(since: resetsAt.addingTimeInterval(-length))
         }
-        let spend = WindowSpend(fiveHours: tokens(["Session", "5-Hour Limit"], length: 5 * 3600),
+        let spend = WindowSpend(fiveHours: tokens(["5-Hour Limit"], length: 5 * 3600),
                                 week: tokens(["Weekly", "Weekly Limit"], length: 7 * 86_400))
         return spend == WindowSpend() ? nil : spend
     }

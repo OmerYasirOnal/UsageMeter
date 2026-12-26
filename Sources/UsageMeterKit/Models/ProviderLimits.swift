@@ -23,7 +23,8 @@ extension AccountUsage {
         return ProviderUsage(
             provider: .claude,
             metrics: namedMetrics.map {
-                ProviderLimitMetric(id: "claude-\($0.name)", label: $0.name, metric: $0.metric)
+                // "Session" is Claude's own word for it; the others say what it is.
+                ProviderLimitMetric(id: "claude-\($0.name)", label: $0.name == "Session" ? "5-Hour Limit" : $0.name, metric: $0.metric)
             },
             fetchedAt: fetchedAt
         )

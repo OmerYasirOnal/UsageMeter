@@ -19,11 +19,6 @@ final class MultiProviderTests: XCTestCase {
         XCTAssertEqual(weeklyFirst.bindingMetric?.label, "Gemini Weekly")
         XCTAssertEqual(weeklyFirst.companionMetric?.label, "Gemini 5-Hour")
 
-        // A third limit is only added when it is close to full.
-        let crowded = usage([("Session", 95), ("Weekly", 80), ("Weekly Opus", 90), ("Weekly Fable", 20)])
-        XCTAssertEqual(crowded.furtherMetrics(from: 75).map(\.label), ["Weekly"])
-        XCTAssertEqual(sessionFirst.furtherMetrics(from: 75), [])
-
         XCTAssertNil(usage([("Weekly", 10), ("Weekly Opus", 20)]).companionMetric)
         XCTAssertNil(usage([]).companionMetric)
     }

@@ -23,8 +23,8 @@ your projects.
   text, choose the highest limit or every provider by name in Settings (the gauge then joins
   only from 75%), or today's tokens beside the gauge.
 - **A new app icon,** drawn like the popover's dial.
-- **A new popover:** the limit closest to full on a large gauge with its reset time, the other
-  providers as cards you can click to bring forward, a warning when your pace would reach a
+- **A new popover:** what is left of the limit closest to full, 5-hour or weekly, on a large
+  gauge with its reset time, the other limits you choose in Settings as cards, a warning when your pace would reach a
   limit before it resets, and today's tokens.
 - **Connect Claude Code** (only if Claude Code can't be asked directly): reads limits from
   its status line, keeps the status line you have, and can be removed (GitHub and Homebrew
@@ -33,6 +33,7 @@ your projects.
 
 ### Better
 
+- **No Dock icon,** also while the dashboard or the settings window is open.
 - **Totals are higher than in 1.3, because they are more accurate:** work done by subagents
   is included, and a long reply counts in full.
 - **Light on memory:** about 35 to 60 MB when idle, and a first scan of 9 GB of logs took

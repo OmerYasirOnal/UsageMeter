@@ -211,6 +211,12 @@ private final class TestClock: @unchecked Sendable {
     init(_ now: Date) { self.now = now }
 }
 
+private final class LiveAnswers: @unchecked Sendable {
+    private var answers: [AccountUsage]
+    init(_ answers: [AccountUsage]) { self.answers = answers }
+    func next() -> AccountUsage? { answers.isEmpty ? nil : answers.removeFirst() }
+}
+
 @Suite struct LocalClaudeLimitsClientTests {
     private let start = Date(timeIntervalSince1970: 1_798_000_000)
 
@@ -243,6 +249,30 @@ private final class TestClock: @unchecked Sendable {
         try save(95, resetsIn: -60, to: directory, modified: start.addingTimeInterval(-3600))
         let now = start
         let client = LocalClaudeLimitsClient(claudeDirectory: { directory }, clock: { now })
+        #expect(try await client.currentUsage() == nil)
+    }
+
+    @Test func anOldFileNeverReplacesALiveAnswer() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let clock = TestClock(start)
+        let answers = LiveAnswers([AccountUsage(weekly: UsageMetric(percent: 88))])
+        let client = LocalClaudeLimitsClient(claudeDirectory: { directory }, live: { answers.next() }, clock: { clock.now })
+        try save(40, resetsIn: 86_400, to: directory, modified: start.addingTimeInterval(-3600))
+        #expect(try await client.currentUsage()?.weekly?.percent == 88)
+        // The next live question fails: no answer is better than the older file.
+        clock.now = start.addingTimeInterval(60)
+        #expect(try await client.currentUsage() == nil)
+        try save(41, resetsIn: 86_400, to: directory, modified: start.addingTimeInterval(50))
+        #expect(try await client.currentUsage()?.session?.percent == 41)
+    }
+
+    @Test func aFileLeftBehindForDaysIsNotShown() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let now = start
+        let client = LocalClaudeLimitsClient(claudeDirectory: { directory }, clock: { now })
+        try save(40, resetsIn: 86_400, to: directory, modified: start.addingTimeInterval(-3 * 86_400))
         #expect(try await client.currentUsage() == nil)
     }
 

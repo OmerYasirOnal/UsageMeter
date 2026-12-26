@@ -62,7 +62,7 @@ struct WelcomeView: View {
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .tint(Theme.accent)
-        .managesActivationPolicy()
+        .comesToFront()
     }
 
     private var welcomeIcon: NSImage {

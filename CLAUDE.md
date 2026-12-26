@@ -26,6 +26,7 @@ Rules that came out of the 1.4 review:
   from the providers' own tools. The `get_usage` request is undocumented for this: it
   runs only on versions checked, and never sends a message, so no model is called.
   Keep `skip_behaviors`: without it the tool reads every session log first (8 s of CPU).
+  Never set `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` for it: the answer is then an old copy.
 - The status line does not run in the Claude desktop app, so it is only a fallback.
 - **`StatusLineBridge` edits the user's `settings.json`**: only on a click, only the
   `statusLine` key, keeping their previous command and a backup, and undoable.
@@ -106,7 +107,8 @@ Replies are not comparable between Claude Code and Codex, which logs smaller ste
 - **Popover**: no `ScrollView` without a fixed height; on macOS 27 it collapses to nothing.
 - **No repeating animation** anywhere in the menu bar or popover (no `repeatForever`, no
   fast `TimelineView`): an earlier version burned 95% CPU. Motion happens once, on opening or
-  a click, and respects Reduce Motion. `LimitFocus` (Kit, tested) decides what the popover shows.
+  a click, and respects Reduce Motion. `LimitFocus` (Kit, tested) decides what the popover shows: the fullest limit large, the
+  ones chosen in Settings as cards, all as "left". The dashboard and menu bar show "used".
   The dial is Core Animation layers (`FocusDial`): the same sweep in SwiftUI cost 0.4 s of CPU per
   opening. Hidden windows are detected with `onWindowVisibility`, not `onDisappear`.
 - **Dashboard sections**: `DashboardSection.isExtra` ones are off until switched on.

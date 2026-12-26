@@ -18,6 +18,9 @@ public struct UsageMetric: Codable, Sendable, Equatable {
 
     /// Whole percent for compact display.
     public var displayPercent: Int { Int(min(max(percent, 0), 1_000).rounded()) }
+
+    /// Whole percent still free, so that it and `displayPercent` always add up to 100.
+    public var displayPercentLeft: Int { max(0, 100 - displayPercent) }
 }
 
 /// The headline account numbers (Source A). The *primary* numbers,

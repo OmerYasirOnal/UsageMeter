@@ -14,8 +14,7 @@ token usage, read from log files on this Mac. No account or sign-in is needed.
 HOW TO SEE A POPULATED APP (no real data needed):
 1. Launch the app. A Welcome window opens the first time, and a small round gauge
    appears in the macOS menu bar (top-right). Click it for the popover, or open the app
-   again from Finder for the Dashboard. A Dock icon shows only while a window is
-   open.
+   again from Finder for the Dashboard. It never shows a Dock icon.
 2. In the menu-bar popover, choose Settings from the gear menu, and turn ON
    "Show sample data (preview)". The popover and Dashboard immediately fill
    with synthetic example usage so you can review every screen without any
@@ -106,4 +105,3 @@ now "Private AI usage tracker".
 The description mentions Claude, ChatGPT and Codex only to say what the app reads and
 shows, and states that UsageMeter is an independent open-source project,
 not affiliated with Anthropic or OpenAI.
-```

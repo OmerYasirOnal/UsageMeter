@@ -15,12 +15,16 @@ public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Senda
     public static let statusLineFileName = "usagemeter-limits.json"
     public static let fileNames = [statusLineFileName, ".statusline-limits.json"]
     static let holdDuration: TimeInterval = 15 * 60
+    /// The file only moves while Claude Code runs in a terminal; work in the desktop app
+    /// leaves it behind. A three-day-old file once showed 40% while 88% was used.
+    static let maximumFileAge: TimeInterval = 12 * 3600
 
     private let claudeDirectory: @Sendable () -> URL?
     private let live: @Sendable () async -> AccountUsage?
     private let clock: @Sendable () -> Date
     private let lock = NSLock()
     private var highest: [String: (metric: UsageMetric, seenAt: Date)] = [:]
+    private var lastLiveAnswer: Date?
 
     public init(claudeDirectory: @escaping @Sendable () -> URL?,
                 live: @escaping @Sendable () async -> AccountUsage? = { nil },
@@ -31,9 +35,14 @@ public final class LocalClaudeLimitsClient: AccountUsageClient, @unchecked Senda
     }
 
     public func currentUsage() async throws -> AccountUsage? {
-        if let usage = await live(), usage.hasAnyMetric { return usage }
-        guard let file = newestFile(), let data = try? Data(contentsOf: file.url) else { return nil }
+        if let usage = await live(), usage.hasAnyMetric {
+            lock.withLock { lastLiveAnswer = clock() }
+            return usage
+        }
         let now = clock()
+        // Older than the last live answer: nil, so that the engine keeps that answer for a while.
+        let oldest = max(lock.withLock { lastLiveAnswer } ?? .distantPast, now.addingTimeInterval(-Self.maximumFileAge))
+        guard let file = newestFile(), file.modifiedAt >= oldest, let data = try? Data(contentsOf: file.url) else { return nil }
         guard var usage = Self.decode(data, measuredAt: file.modifiedAt)?.droppingExpiredWindows(now: now) else {
             return nil
         }

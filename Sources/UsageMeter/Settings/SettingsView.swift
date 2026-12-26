@@ -15,6 +15,8 @@ struct SettingsView: View {
         TabView {
             GeneralSettingsTab()
                 .tabItem { Label("General", systemImage: "gearshape") }
+            PopoverSettingsTab()
+                .tabItem { Label("Popover", systemImage: "gauge.with.needle") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "folder") }
             NotificationSettingsTab()
@@ -27,7 +29,7 @@ struct SettingsView: View {
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
         .tint(Theme.accent)
-        .managesActivationPolicy()
+        .comesToFront()
     }
 }
 
@@ -99,6 +101,46 @@ private struct GeneralSettingsTab: View {
                 Text("Displays synthetic example usage so you can preview UsageMeter before you have Claude Code history.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Popover
+
+private struct PopoverSettingsTab: View {
+    @EnvironmentObject private var model: AppModel
+
+    private var usages: [ProviderUsage] {
+        model.limitProviders.compactMap { model.snapshot.limits(for: $0) }
+    }
+
+    var body: some View {
+        Form {
+            if usages.isEmpty {
+                Text("No limits yet. They can be chosen here once a provider reports them.").foregroundStyle(.secondary)
+            } else {
+                Section("Limits beside the closest one") {
+                    Toggle("Choose automatically", isOn: Binding(
+                        get: { model.settings.popoverLimits == nil },
+                        set: { model.settings.popoverLimits = $0 ? nil : LimitFocus.automaticChoice(usages) }
+                    ))
+                    if let chosen = model.settings.popoverLimits {
+                        ForEach(usages, id: \.provider) { usage in
+                            ForEach(usage.metrics) { item in
+                                Toggle("\(usage.provider.displayName) \(item.label)", isOn: Binding(
+                                    get: { chosen.contains(item.id) },
+                                    set: { model.settings.popoverLimits = $0 ? chosen.union([item.id]) : chosen.subtracting([item.id]) }
+                                ))
+                            }
+                        }
+                    }
+                    Text("The limit closest to full, 5-hour or weekly, is always on the large gauge. The others appear as cards under it. One over 75% that you leave out still shows as a warning.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .formStyle(.grouped)
