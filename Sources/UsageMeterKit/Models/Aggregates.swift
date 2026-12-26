@@ -49,6 +49,9 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
     /// Per-day buckets by project folder and exact model.
     public var dailyByFolder: [DayFolderUsage]
 
+    /// The last days by time of day, for the limit windows.
+    public var recentSpend: RecentSpend
+
     public init(
         total: TokenUsage = .zero,
         today: TokenUsage = .zero,
@@ -58,7 +61,8 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
         recordCount: Int = 0,
         activeBlock: UsageBlock? = nil,
         intradayProfile: IntradayProfile? = nil,
-        dailyByFolder: [DayFolderUsage] = []
+        dailyByFolder: [DayFolderUsage] = [],
+        recentSpend: RecentSpend = RecentSpend()
     ) {
         self.total = total
         self.today = today
@@ -69,6 +73,7 @@ public struct ClaudeCodeStats: Codable, Sendable, Equatable {
         self.activeBlock = activeBlock
         self.intradayProfile = intradayProfile
         self.dailyByFolder = dailyByFolder
+        self.recentSpend = recentSpend
     }
 
     public static let empty = ClaudeCodeStats()

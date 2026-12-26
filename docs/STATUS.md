@@ -14,7 +14,13 @@ _Last updated: 2026-12-26. Read this first when resuming. Older history is in gi
 **1.4.0 (build 12) is ready on `feat/multi-provider-chatgpt-agy` and not released.**
 Nothing has been published or uploaded.
 
-- Limits come from the providers' own tools (`claude -p "/usage"`, `codex app-server`,
+Added on 2026-12-26, **not committed yet**: tokens per limit window (popover and Limits),
+the light `get_usage` request for Claude limits (0.3 s of CPU against 8 s), no log walking
+for a closed dashboard, `make screenshots`, redrawn pictures, `dev.yml` for a `develop`
+branch, `README.tr.md` and `docs/tr/`. The app icon is now "Odak" (chosen by the
+owner). Waiting on the owner: "hazır" before any push or GitHub setting (commands in `RELEASING.md`).
+
+- Limits come from the providers' own tools (`claude -p` with a `get_usage` request, `codex app-server`,
   `agy usage`). The status line and the Codex logs are fallbacks; the status line alone was
   not enough because it does not run in the Claude desktop app. The terms of these tools
   have not been reviewed for this use.

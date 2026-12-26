@@ -22,6 +22,9 @@ public final class CodexUsageTracker: @unchecked Sendable {
         var folder = ""
         var lastCumulativeTotal = -1
         var buckets: [DayExactModelUsage] = []
+        /// Nil in a cache written before this was counted. Optional, so that such a
+        /// cache still loads: compressed sessions could not be read again.
+        var recent: RecentSpend?
     }
 
     struct Cache: Codable, Equatable {
@@ -75,11 +78,18 @@ public final class CodexUsageTracker: @unchecked Sendable {
 
         let zoneChanged = loaded.timeZone != zone
         next.timeZone = zone
+        let recentStart = now.addingTimeInterval(-RecentSpend.reach)
         for (id, file) in readable {
-            let previous = zoneChanged ? nil : next.sessions[id]
+            var previous = zoneChanged ? nil : next.sessions[id]
+            // A recent session without its times of day is read once more, from the start.
+            if previous?.recent == nil, file.modifiedAt >= recentStart { previous = nil }
             let stamp = FileStamp(modifiedAt: file.modifiedAt, size: file.size)
             if let previous, previous.stamp.size == stamp.size,
-               abs(previous.stamp.modifiedAt.timeIntervalSince(stamp.modifiedAt)) < 1 { continue }
+               abs(previous.stamp.modifiedAt.timeIntervalSince(stamp.modifiedAt)) < 1 {
+                // Too old for any window: drop what was kept for them.
+                if file.modifiedAt < recentStart, previous.recent != nil { next.sessions[id]?.recent = nil }
+                continue
+            }
             // Unreadable right now: keep what is known and try again next time.
             if let state = parse(file.url, stamp: stamp, resuming: previous) { next.sessions[id] = state }
         }
@@ -104,6 +114,7 @@ public final class CodexUsageTracker: @unchecked Sendable {
             state = previous
         } else {
             state = SessionState(stamp: stamp)
+            state.recent = RecentSpend()
         }
         state.stamp = stamp
 
@@ -144,6 +155,9 @@ public final class CodexUsageTracker: @unchecked Sendable {
                 guard let usage = Self.usage(info["last_token_usage"]), usage.totalTokens > 0 else { return }
                 let modelID = ModelDisplayName.normalizeID(state.currentModel)
                 accumulator.add(day: self.day(timestamp), modelID: modelID, usage: usage)
+                if timestamp >= stamp.modifiedAt.addingTimeInterval(-RecentSpend.reach) {
+                    state.recent?.add(usage.totalTokens, at: timestamp)
+                }
                 onUsage(timestamp, modelID, usage)
             default:
                 break
@@ -183,6 +197,8 @@ public final class CodexUsageTracker: @unchecked Sendable {
         var today = TokenUsage.zero
         let todayKey = day(now)
         var folders = DayFolderAccumulator()
+        var recent = RecentSpend()
+        for session in cache.sessions.values { if let part = session.recent { recent.merge(part) } }
         for (session, bucket) in cache.sessions.values.flatMap({ s in s.buckets.map { (s, $0) } }) {
             folders.add(day: bucket.day, folder: session.folder, modelID: bucket.modelID,
                         usage: bucket.usage, responses: bucket.recordCount)
@@ -197,7 +213,8 @@ public final class CodexUsageTracker: @unchecked Sendable {
             sessionCount: cache.sessions.count,
             recordCount: records,
             unreadableSessionCount: unreadable,
-            dailyByFolder: folders.buckets
+            dailyByFolder: folders.buckets,
+            recentSpend: recent
         )
     }
 

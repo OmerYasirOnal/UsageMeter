@@ -10,6 +10,8 @@ struct LimitFocusView: View {
     let usages: [ProviderUsage]
     /// "Weekly: at this pace full in about 2h" for each limit that is on course to run out.
     let paceWarnings: (ProviderUsage, Date) -> [String]
+    /// Tokens this Mac's logs show since the provider's windows began.
+    let spend: (AIProvider, Date) -> WindowSpend?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picked: AIProvider?
@@ -22,6 +24,7 @@ struct LimitFocusView: View {
                     badge(focus)
                     hero(focus, now: context.date)
                     companionRow(focus.hero, now: context.date)
+                    if let spent = spend(focus.hero.provider, context.date) { spendRow(spent) }
                     warnings(focus, now: context.date)
                     if !focus.others.isEmpty { cards(focus, now: context.date) }
                 }
@@ -126,6 +129,24 @@ struct LimitFocusView: View {
             }
             .accessibilityElement(children: .combine)
         }
+    }
+
+    private func spendRow(_ spent: WindowSpend) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            if let tokens = spent.fiveHours { spendColumn("In this 5-hour window", tokens) }
+            if let tokens = spent.week { spendColumn("In this week's window", tokens) }
+        }
+        .help("Tokens in this Mac's logs since each limit window began. Use on the web or another device is not counted.")
+    }
+
+    private func spendColumn(_ title: String, _ tokens: Int) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text("\(Formatting.tokens(tokens)) tokens").font(.callout.weight(.semibold)).monospacedDigit()
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     /// Limits close to full that have no place above, and limits on course to run out.

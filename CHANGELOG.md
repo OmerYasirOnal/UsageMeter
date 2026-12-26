@@ -14,12 +14,15 @@ your projects.
   (`claude`, `codex`, `agy`) in the GitHub and Homebrew download. Each provider can be switched
   on or off.
 - **Codex token history**, by day, project and model, next to Claude Code.
+- **Tokens per limit window:** the popover and the Limits section show how many tokens this
+  Mac's logs hold since the current 5-hour and weekly windows began (Claude and ChatGPT).
 - **A new dashboard:** Daily Log, Heatmap and Compare over 7, 30 or 90 days or all time, plus
   Live and Insights, with exact model versions.
 - **A quieter menu bar:** one small gauge that fills to your fullest limit. From 75% it turns
   amber with a triangle inside, from 90% red with an exclamation mark. If you prefer
   text, choose the highest limit or every provider by name in Settings (the gauge then joins
   only from 75%), or today's tokens beside the gauge.
+- **A new app icon,** drawn like the popover's dial.
 - **A new popover:** the limit closest to full on a large gauge with its reset time, the other
   providers as cards you can click to bring forward, a warning when your pace would reach a
   limit before it resets, and today's tokens.

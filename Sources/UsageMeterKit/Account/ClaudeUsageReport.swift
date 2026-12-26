@@ -1,21 +1,21 @@
 import Foundation
 
-/// Decodes the plan limits printed by Claude Code's own `/usage` command
-/// (`claude -p "/usage" --output-format stream-json --verbose`).
+/// The plan limits as Claude Code itself reports them, asked for with the `get_usage`
+/// control request of its stream-json mode (`claude -p --input-format stream-json`).
+/// No message is sent, so no model is called and no tokens are spent.
 ///
-/// This output is not documented, so callers must treat it as optional: check
-/// `isSupported(version:)` first, stop using it when `usedModel` is true, and
-/// keep the status line file as the fallback.
+/// The request is not documented for this use, so callers must treat it as optional:
+/// check `isSupported(version:)` first and keep the status line file as the fallback.
 public enum ClaudeUsageReport {
-    public struct Result: Sendable, Equatable {
-        public var usage: AccountUsage?
-        /// The command reached a model instead of being answered locally. It then
-        /// costs the user tokens and must not be repeated.
-        public var usedModel: Bool
-    }
+    /// One line for the tool's input. `skip_behaviors` leaves out the "what's
+    /// contributing to your usage" part, which reads every local session log: with a
+    /// long history that was 8 seconds of processor time per question, against 0.3.
+    public static let request = #"{"type":"control_request","request_id":"usagemeter","request":{"subtype":"get_usage","skip_behaviors":true}}"#
+    /// Appears in the line that answers it.
+    public static let answerMarker = #""control_response""#
 
-    /// The oldest version checked to answer `/usage` without calling a model.
-    static let minimumVersion = [2, 1, 352]
+    /// The oldest version this was checked on.
+    static let minimumVersion = [2, 1, 355]
 
     /// `text` is the output of `claude --version`, e.g. "2.1.355 (Claude Code)".
     public static func isSupported(version text: String) -> Bool {
@@ -23,17 +23,33 @@ public enum ClaudeUsageReport {
         return parts.count == 3 && !parts.lexicographicallyPrecedes(minimumVersion)
     }
 
-    public static func decode(_ output: Data, now: Date = Date()) -> Result {
-        var result = Result(usage: nil, usedModel: false)
-        for line in output.split(separator: UInt8(ascii: "\n")) {
-            guard let object = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else { continue }
-            if let turns = LimitValue.number(object["num_turns"]), turns > 0 { result.usedModel = true }
-            if let report = object["usage_report"] as? [String: Any],
-               let limits = (report["rate_limits"] as? [String: Any])?["limits"] as? [[String: Any]] {
-                result.usage = usage(from: limits, now: now)
+    /// The limits in the answering line; nil when signed out, without a plan, or when
+    /// the request was refused.
+    public static func decode(_ line: Data, now: Date = Date()) -> AccountUsage? {
+        guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              object["type"] as? String == "control_response",
+              let response = (object["response"] as? [String: Any])?["response"] as? [String: Any],
+              let report = response["rate_limits"] as? [String: Any] else { return nil }
+        // Some replies leave the list out and carry the same numbers window by window.
+        if let limits = report["limits"] as? [[String: Any]] { return usage(from: limits, now: now) }
+        return usage(windows: report, now: now)
+    }
+
+    private static func usage(windows report: [String: Any], now: Date) -> AccountUsage? {
+        func metric(_ value: Any?) -> UsageMetric? {
+            guard let window = value as? [String: Any], let percent = LimitValue.number(window["utilization"]) else { return nil }
+            return UsageMetric(percent: max(0, percent), resetsAt: LimitValue.date(window["resets_at"]))
+        }
+        var usage = AccountUsage(session: metric(report["five_hour"]), weekly: metric(report["seven_day"]), fetchedAt: now)
+        usage.weeklyOpus = metric(report["seven_day_opus"])
+        for window in report["model_scoped"] as? [[String: Any]] ?? [] {
+            switch (window["display_name"] as? String)?.lowercased() {
+            case "opus": usage.weeklyOpus = metric(window)
+            case "fable": usage.weeklyFable = metric(window)
+            default: break
             }
         }
-        return result
+        return usage.hasAnyMetric ? usage : nil
     }
 
     private static func usage(from limits: [[String: Any]], now: Date) -> AccountUsage? {

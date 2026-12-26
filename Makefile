@@ -1,10 +1,10 @@
-.PHONY: build test app run dev dev-app clean release-app icon xcodeproj demo install
+.PHONY: screenshots build test app run dev dev-app clean release-app icon xcodeproj demo install
 
 # Build the SwiftPM package (debug).
 build:
 	swift build
 
-# Run the headless engine test suite (Sources B/C + cost/block math).
+# Run the headless engine test suite.
 test:
 	swift test
 
@@ -50,6 +50,10 @@ install: app
 	rm -rf /Applications/UsageMeter.app
 	cp -R UsageMeter.app /Applications/UsageMeter.app
 	@echo "✓ Installed to /Applications/UsageMeter.app: launch from Spotlight or Finder."
+
+# Every picture in the README, on the website and for the store, from sample data.
+screenshots:
+	./Scripts/screenshots/make.sh
 
 clean:
 	rm -rf .build UsageMeter.app "UsageMeter Dev.app"

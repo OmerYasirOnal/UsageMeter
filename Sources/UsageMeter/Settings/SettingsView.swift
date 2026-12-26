@@ -423,7 +423,7 @@ private struct AccountSettingsTab: View {
             #if APPSTORE
             return "Tokens come from Claude Code's session logs on this Mac."
             #else
-            return "Limits come from Claude Code itself (its /usage command) and tokens from its session logs on this Mac. Your Claude sign-in is never read."
+            return "Limits come from Claude Code itself and tokens from its session logs on this Mac. Your Claude sign-in is never read."
             #endif
         case .chatgpt:
             #if APPSTORE

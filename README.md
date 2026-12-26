@@ -9,6 +9,7 @@ usage** by day, project and model, and how close you are to your limits. It read
 already on your Mac and never keeps your messages.
 
 [Website](https://omeryasironal.github.io/UsageMeter/) ·
+[Türkçe](README.tr.md) ·
 [Download](https://github.com/OmerYasirOnal/UsageMeter/releases/latest) ·
 [Mac App Store](https://apps.apple.com/app/id6786227263) ·
 [Support](https://omeryasironal.github.io/UsageMeter/support.html)
@@ -71,7 +72,8 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
   75%), or today's tokens beside the gauge.
 - **Popover**: the limit closest to full as a large gauge with its reset time, the other
   providers as cards you can click to bring forward, a warning when your pace would reach a
-  limit before it resets, and today's tokens.
+  limit before it resets, the tokens this Mac has spent in the current 5-hour and weekly
+  windows, and today's tokens.
 - **Daily log**: tokens per day, split by project or exact model. Click a day, project or
   model to see what it was spent on.
 - **Live**: which projects and models are using tokens right now, and how fast.
@@ -93,7 +95,7 @@ There is nothing to connect if you already use the tools: UsageMeter asks `claud
 desktop app. If there are no limits to show because you are signed out, the app offers
 that tool's own browser sign-in.
 
-Claude limits need a paid plan and Claude Code 2.1.352 or later. With an older
+Claude limits need a paid plan and Claude Code 2.1.355 or later. With an older
 version, **Connect Claude Code** uses its
 [status line](https://code.claude.com/docs/en/statusline) instead: it adds a small
 command to `~/.claude/settings.json`, keeps the status line you have, and can be removed
@@ -127,6 +129,7 @@ make dev       # "UsageMeter Dev.app", which runs next to your installed release
 make app       # just build ./UsageMeter.app
 make install   # build and copy to /Applications
 make xcodeproj # generate the Xcode app target for App Store archiving (needs XcodeGen)
+make screenshots # redraw every picture from the app's views with sample data (needs cwebp)
 ```
 
 You can also open the package in Xcode: **File ▸ Open… ▸ `Package.swift`**.

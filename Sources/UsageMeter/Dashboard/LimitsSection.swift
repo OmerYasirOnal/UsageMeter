@@ -78,6 +78,7 @@ struct LimitsSection: View {
                 }
             }
             if case .live(let usage) = state {
+                spendLine(provider)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14, alignment: .top)], spacing: 14) {
                     ForEach(usage.metrics) { item in
                         accountCard(item.label, key: item.id, provider: provider, item.metric)
@@ -91,6 +92,17 @@ struct LimitsSection: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .card()
             }
+        }
+    }
+
+    @ViewBuilder
+    private func spendLine(_ provider: AIProvider) -> some View {
+        if let spent = model.snapshot.windowSpend(for: provider) {
+            let parts = [spent.fiveHours.map { "\(Formatting.tokens($0)) in this 5-hour window" },
+                         spent.week.map { "\(Formatting.tokens($0)) in this week's window" }].compactMap { $0 }
+            Text("Tokens on this Mac: \(parts.joined(separator: ", ")).")
+                .font(.callout).monospacedDigit()
+                .help("Counted from this Mac's logs since each limit window began. Use on the web or another device is not counted.")
         }
     }
 

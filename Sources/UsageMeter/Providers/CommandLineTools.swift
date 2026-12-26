@@ -44,16 +44,17 @@ enum CommandLineTool {
     /// With `conversation`, those lines are written to the tool's input, which stays
     /// open until a line of output contains `until`; the tool is then stopped.
     static func run(_ binary: URL, _ arguments: [String], timeout: TimeInterval,
-                    conversation: Conversation? = nil) async -> Outcome {
+                    conversation: Conversation? = nil, environment: [String: String] = [:]) async -> Outcome {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: runBlocking(binary, arguments, timeout: timeout, conversation: conversation))
+                continuation.resume(returning: runBlocking(binary, arguments, timeout: timeout,
+                                                           conversation: conversation, extra: environment))
             }
         }
     }
 
     private static func runBlocking(_ binary: URL, _ arguments: [String], timeout: TimeInterval,
-                                    conversation: Conversation?) -> Outcome {
+                                    conversation: Conversation?, extra: [String: String]) -> Outcome {
         let process = Process()
         process.executableURL = binary
         process.arguments = arguments
@@ -65,6 +66,7 @@ enum CommandLineTool {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = [binary.deletingLastPathComponent().path, "/opt/homebrew/bin", "/usr/local/bin",
                                environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"].joined(separator: ":")
+        environment.merge(extra) { $1 }
         process.environment = environment
 
         let output = PipeCollector(), errorOutput = PipeCollector()

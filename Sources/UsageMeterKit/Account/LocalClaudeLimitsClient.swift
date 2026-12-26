@@ -1,6 +1,6 @@
 import Foundation
 
-/// Claude limits: an optional live source (Claude Code's own `/usage`), otherwise
+/// Claude limits: an optional live source (asking Claude Code itself), otherwise
 /// the rate limits its status line saved through `StatusLineBridge`. No Keychain
 /// and no credentials.
 ///

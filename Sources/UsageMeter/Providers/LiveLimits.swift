@@ -2,25 +2,23 @@
 import Foundation
 import UsageMeterKit
 
-/// Claude limits from Claude Code's own `/usage` command. Claude Code does the
-/// request with its own sign-in; UsageMeter only sees percentages and reset times.
+/// Claude limits from Claude Code itself (see `ClaudeUsageReport`). Claude Code does
+/// the request with its own sign-in; UsageMeter only sees percentages and reset times.
 /// Works whichever way the user runs Claude Code (terminal, desktop app, editor).
 actor ClaudeCLILimits {
-    /// Set when the command turned out to call a model: never run it again.
-    private var disabled = false
     private var checked: (binary: URL, modified: Date?, supported: Bool)?
 
     func fetch() async -> AccountUsage? {
-        guard !disabled, let binary = CommandLineTool.locate("claude"), await isSupported(binary) else { return nil }
-        // No settings, tools, MCP servers or saved session: just the built-in command.
+        guard let binary = CommandLineTool.locate("claude"), await isSupported(binary) else { return nil }
+        // No settings, tools, MCP servers or saved session, and none of the traffic
+        // Claude Code adds on its own (update checks, telemetry).
         let outcome = await CommandLineTool.run(binary, [
-            "-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
-            "--setting-sources", "", "--strict-mcp-config", "--tools", ""
-        ], timeout: 30)
-        guard case .exited(_, let output, _) = outcome else { return nil }
-        let result = ClaudeUsageReport.decode(output)
-        if result.usedModel { disabled = true }
-        return result.usage
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config", "--tools", ""
+        ], timeout: 30, conversation: .init(lines: [ClaudeUsageReport.request], until: ClaudeUsageReport.answerMarker),
+        environment: ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"])
+        guard case .exited(_, let answer, _) = outcome else { return nil }
+        return ClaudeUsageReport.decode(answer)
     }
 
     /// Checked again only when the tool was updated.

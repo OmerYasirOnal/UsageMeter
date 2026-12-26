@@ -127,6 +127,25 @@ private func turn(_ model: String, at timestamp: String = "2026-12-22T10:00:00Z"
         #expect(astra.usage == TokenUsage(inputTokens: 100, cacheCreationTokens: 100, cacheReadTokens: 600, outputTokens: 200))
     }
 
+    @Test func aCacheWithoutTimesOfDayIsReadAgainForRecentSessions() throws {
+        let codex = try temporaryDirectory(), cache = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: codex); try? FileManager.default.removeItem(at: cache) }
+        try write([turn("gpt-6"), tokenCount(at: "2026-12-22T10:01:00Z", total: 10, input: 8, output: 2)],
+                  to: codex.appendingPathComponent("sessions/rollout-a.jsonl"))
+        let start = TestTime.date("2026-12-22T10:00:00Z")
+        #expect(tracker(cache).refresh(codexDirectory: codex, now: now)?.recentSpend.tokens(since: start) == 10)
+
+        // What an earlier version wrote: the same cache without the new field.
+        let url = cache.appendingPathComponent("codex-cache.json")
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        object["sessions"] = (object["sessions"] as? [String: [String: Any]])?.mapValues { $0.filter { $0.key != "recent" } }
+        try JSONSerialization.data(withJSONObject: object).write(to: url)
+
+        let stats = tracker(cache).refresh(codexDirectory: codex, now: now)
+        #expect(stats?.recentSpend.tokens(since: start) == 10)
+        #expect(stats?.total.totalTokens == 10)   // not counted a second time
+    }
+
     @Test func resumesFromTheCacheAndKeepsCompressedSessions() throws {
         let codex = try temporaryDirectory(), cache = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: codex); try? FileManager.default.removeItem(at: cache) }

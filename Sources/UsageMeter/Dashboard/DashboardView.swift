@@ -8,6 +8,7 @@ import UsageMeterKit
 struct DashboardView: View {
     @EnvironmentObject private var model: AppModel
     @State var state = DashboardState()
+    @State private var isOnScreen = false
 
     private var historyProviders: [AIProvider] { AIProvider.withHistory.filter(model.isVisible) }
 
@@ -40,7 +41,10 @@ struct DashboardView: View {
             if let provider = state.provider, !visible.contains(provider) { state.provider = nil }
         }
         .task { await model.refresh() }
-        .task { await model.followLive() }
+        // Following the logs costs a walk through all of them every few seconds, so only
+        // while this window shows: the view can stay alive after it closes.
+        .onWindowVisibility { isOnScreen = $0 }
+        .task(id: isOnScreen) { if isOnScreen { await model.followLive() } }
         .task { await model.refreshConfigAudit() }
     }
 

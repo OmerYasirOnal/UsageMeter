@@ -67,3 +67,31 @@ Not needed for releases built on this Mac. Only the account holder should do thi
 5. Delete the exported `.p12`. Never commit a certificate or key.
 
 Without the secrets, a tag only runs the tests and warns that no release was created.
+
+## Branches and environments
+
+- `develop`: day-to-day work. A push builds **UsageMeter Dev** (`dev.yml`, environment
+  `development`); download the zip from the run's artifacts. It is ad-hoc signed, so the
+  first launch needs right-click › Open.
+- `main`: what is published. Changes arrive by merging `develop`; the website is served from
+  `main /docs`, so **a merge publishes the site**.
+- A `vX.Y.Z` tag on `main` makes a draft release (`release.yml`, environment `production`).
+
+## GitHub settings, once (only when publishing is approved)
+
+These change the public repository. Run them yourself, or ask for them to be run.
+
+```bash
+gh repo edit OmerYasirOnal/UsageMeter \
+  --description "Mac menu-bar app: Claude Code, Codex and AGY limits and token usage by day, project and model. Free, open source, no analytics." \
+  --homepage "https://omeryasironal.github.io/UsageMeter/" \
+  --add-topic codex --add-topic chatgpt --add-topic menubar-app --add-topic open-source --add-topic token-usage
+```
+
+```bash
+git push origin main:develop
+```
+
+The `development` environment appears by itself on the first push to `develop`. Create
+`production` with a required reviewer as described above.
+

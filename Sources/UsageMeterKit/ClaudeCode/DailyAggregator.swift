@@ -48,15 +48,18 @@ public struct DailyAggregator: @unchecked Sendable {
 
         var total = TokenUsage.zero
         var today = TokenUsage.zero
-        var byModel: [ModelFamily: TokenUsage] = [:]
+        // By the logged name first: working out the family for every record is slow.
+        var byName: [String: TokenUsage] = [:]
         var byDay: [String: TokenUsage] = [:]
         var byDayFolder = DayFolderAccumulator()
+        var recent = RecentSpend()
+        let recentStart = now.addingTimeInterval(-RecentSpend.reach)
 
         var currentDay: Range<Date>?
         var day = ""
         for record in unique {
             total += record.usage
-            byModel[record.family, default: .zero] += record.usage
+            byName[record.model, default: .zero] += record.usage
 
             // Records come in runs of the same day, and formatting a date is slow.
             if !(currentDay?.contains(record.timestamp) ?? false) {
@@ -67,7 +70,11 @@ public struct DailyAggregator: @unchecked Sendable {
             byDayFolder.add(day: day, folder: record.projectID,
                             modelID: ModelDisplayName.normalizeID(record.model), usage: record.usage)
             if day == todayString { today += record.usage }
+            if record.timestamp >= recentStart { recent.add(record.usage.totalTokens, at: record.timestamp) }
         }
+
+        var byModel: [ModelFamily: TokenUsage] = [:]
+        for (name, usage) in byName { byModel[ModelFamily(modelIdentifier: name), default: .zero] += usage }
 
         return ClaudeCodeStats(
             total: total,
@@ -79,7 +86,8 @@ public struct DailyAggregator: @unchecked Sendable {
             recordCount: unique.count,
             activeBlock: BlockBuilder().activeBlock(from: unique, now: now),
             intradayProfile: IntradayProfile.compute(records: unique, now: now, calendar: calendar),
-            dailyByFolder: byDayFolder.buckets
+            dailyByFolder: byDayFolder.buckets,
+            recentSpend: recent
         )
     }
 }

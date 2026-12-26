@@ -20,4 +20,5 @@ deliberately not committed. Needs `pip install pyjwt`.
 `USAGEMETER_DEMO=1 USAGEMETER_SCREENSHOT=1` on the APPSTORE build) — imagery of features it lacks
 re-triggers the 2.3.1 metadata-mismatch rejection risk.
 
-The current set is in `docs/screenshots/appstore/`, in listing order.
+The current set is in `docs/screenshots/appstore/`, in listing order. `make screenshots` redraws it
+(from the APPSTORE build) together with the README and website pictures.

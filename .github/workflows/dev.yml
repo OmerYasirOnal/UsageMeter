@@ -1,0 +1,44 @@
+# Development build. A push to develop makes a "UsageMeter Dev" app to download, which
+# runs next to the installed release. The runner has no signing identity, so it is
+# ad-hoc signed and never a release. Releases: release.yml, from a vX.Y.Z tag on main.
+name: UsageMeter Dev
+
+on:
+  push:
+    branches: [develop]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dev-app:
+    name: Test and build UsageMeter Dev
+    runs-on: macos-26
+    timeout-minutes: 20
+    environment: development
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: swift test
+
+      - name: Build
+        run: |
+          make dev-app
+          # Zipped here because artifacts drop the executable bit.
+          ditto -c -k --keepParent "UsageMeter Dev.app" UsageMeter-Dev.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UsageMeter-Dev-${{ github.sha }}
+          path: UsageMeter-Dev.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -49,7 +49,8 @@ enum DemoData {
         let claude = claudeCode(now: now)
         return ProviderLocalStats(
             provider: .chatgpt, total: codexScaled(claude.total), today: codexScaled(claude.today),
-            sessionCount: 52, recordCount: 24 * claude.byDay.count)
+            sessionCount: 52, recordCount: 24 * claude.byDay.count,
+            recentSpend: recentSpend(claude.byDay.map { codexScaled($0.usage) }, now: now))
     }
 
     private static func chatGPT(now: Date) -> ProviderUsage? {
@@ -159,7 +160,18 @@ enum DemoData {
                                     end: now.addingTimeInterval(4 * 3600),
                                     usage: today, isActive: true),
             intradayProfile: IntradayProfile(
-                cumulativeFraction: (0...24).map { min(1, max(0, (Double($0) - 7) / 15)) }, dayCount: 40))
+                cumulativeFraction: (0...24).map { min(1, max(0, (Double($0) - 7) / 15)) }, dayCount: 40),
+            recentSpend: recentSpend(byDay.map(\.usage), now: now))
+    }
+
+    /// A part of today within the 5-hour window, and two more days within the week.
+    private static func recentSpend(_ days: [TokenUsage], now: Date) -> RecentSpend {
+        var spend = RecentSpend()
+        for (back, usage) in days.reversed().prefix(3).enumerated() {
+            spend.add(back == 0 ? usage.totalTokens * 3 / 5 : usage.totalTokens,
+                      at: now.addingTimeInterval(back == 0 ? -3600 : -Double(back) * 86_400))
+        }
+        return spend
     }
 
     /// The same split every day, so every range adds up.

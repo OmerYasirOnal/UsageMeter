@@ -101,7 +101,7 @@ extension AppModel {
         case .claude:
             if !hasCompletedFirstRefresh, tools.claudeCLI || tools.claudeLimitsFile { return .loading }
             if claudeSignedOut { return .needsSignIn }
-            // Signed in but `/usage` gave nothing (older version, API key): the
+            // Signed in but Claude Code gave no limits (older version, API key): the
             // status line is the remaining way.
             switch tools.bridge {
             case .claudeCodeMissing: return .notInstalled

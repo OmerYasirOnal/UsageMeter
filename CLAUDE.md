@@ -13,7 +13,7 @@ failure in one never affects the others.
 
 | Source | Where it comes from | Code |
 |---|---|---|
-| Claude limits | Claude Code's own `/usage` (`claude -p`, app target); fallback: the file its status line saves | app-side `ClaudeCLILimits`, `ClaudeUsageReport`, `LocalClaudeLimitsClient`, `StatusLineBridge` |
+| Claude limits | Claude Code itself, a `get_usage` control request (`claude -p`, app target); fallback: the file its status line saves | app-side `ClaudeCLILimits`, `ClaudeUsageReport`, `LocalClaudeLimitsClient`, `StatusLineBridge` |
 | Claude Code tokens | `~/.claude/projects/**/*.jsonl` | `ClaudeCodeSource` and its pipeline |
 | ChatGPT limits | `codex app-server` (`account/rateLimits/read`); fallback: newest `rate_limits` in its logs | app-side `CodexAppServer`, `CodexUsageClient` |
 | Codex tokens | `~/.codex/sessions` | `CodexUsageTracker` |
@@ -23,8 +23,9 @@ failure in one never affects the others.
 Rules that came out of the 1.4 review:
 
 - **Never use Claude's own credentials** (Keychain, cookies, OAuth tokens). Limits come
-  from the providers' own tools. `claude -p "/usage"` is undocumented: it runs only on
-  versions checked to answer without a model call, and stops if one ever happens.
+  from the providers' own tools. The `get_usage` request is undocumented for this: it
+  runs only on versions checked, and never sends a message, so no model is called.
+  Keep `skip_behaviors`: without it the tool reads every session log first (8 s of CPU).
 - The status line does not run in the Claude desktop app, so it is only a fallback.
 - **`StatusLineBridge` edits the user's `settings.json`**: only on a click, only the
   `statusLine` key, keeping their previous command and a backup, and undoable.
@@ -72,8 +73,10 @@ Replies are not comparable between Claude Code and Codex, which logs smaller ste
 - `make app`  → checks that `VERSION` and `project.yml` agree, then assembles `UsageMeter.app` (release) with a proper `Info.plist` + icon.
 - `make icon` → regenerates the app icon **from code** (pure CoreGraphics, headless)
   → `Resources/AppIcon.icns` + `Resources/Assets.xcassets/AppIcon.appiconset/`. Edit
-  the design in `Scripts/icon/render.swift` (shipping concept = the `gaugefill` case).
+  the design in `Scripts/icon/render.swift` (shipping concept = the `odak` case).
 - `make run`  → assembles and launches the menu-bar app.
+- `make screenshots` → redraws the README, website, link preview and store pictures from the
+  real views with sample data (`Scripts/screenshots/`). Run it after a visible change.
 - Opens in Xcode 26 via `File ▸ Open` on `Package.swift`.
 
 ## Key implementation notes

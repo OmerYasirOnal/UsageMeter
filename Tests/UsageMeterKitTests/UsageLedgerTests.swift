@@ -3,25 +3,38 @@ import Foundation
 @testable import UsageMeterKit
 
 @Suite struct ClaudeUsageReportTests {
-    private let report = #"{"type":"assistant","usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":90,"resets_at":"2026-12-23T15:40:00+00:00"},{"kind":"weekly_all","percent":12,"resets_at":"2026-12-30T08:00:00+00:00"},{"kind":"weekly_scoped","percent":3,"resets_at":"2026-12-30T08:00:00+00:00","scope":{"model":{"display_name":"Fable"}}},{"kind":"new_kind","percent":99}]}}}"#
+    private let answer = #"{"type":"control_response","response":{"subtype":"success","request_id":"usagemeter","response":{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":90},"limits":[{"kind":"session","percent":90,"resets_at":"2026-12-23T15:40:00+00:00"},{"kind":"weekly_all","percent":12,"resets_at":"2026-12-30T08:00:00+00:00"},{"kind":"weekly_scoped","percent":3,"resets_at":"2026-12-30T08:00:00+00:00","scope":{"model":{"display_name":"Fable"}}},{"kind":"new_kind","percent":99}]}}}}"#
 
     @Test func readsEveryKnownLimit() {
-        let output = Data((#"{"type":"system"}"# + "\nnot json\n" + report + "\n" + #"{"type":"result","num_turns":0}"#).utf8)
-        let result = ClaudeUsageReport.decode(output)
-        #expect(result.usage?.namedMetrics.map(\.name) == ["Session", "Weekly", "Weekly Fable"])
-        #expect(result.usage?.namedMetrics.map(\.metric.percent) == [90, 12, 3])
-        #expect(result.usage?.session?.resetsAt == TestTime.date("2026-12-23T15:40:00Z"))
-        #expect(!result.usedModel)
+        let usage = ClaudeUsageReport.decode(Data(answer.utf8))
+        #expect(usage?.namedMetrics.map(\.name) == ["Session", "Weekly", "Weekly Fable"])
+        #expect(usage?.namedMetrics.map(\.metric.percent) == [90, 12, 3])
+        #expect(usage?.session?.resetsAt == TestTime.date("2026-12-23T15:40:00Z"))
     }
 
-    @Test func noticesWhenAModelAnswered() {
-        let result = ClaudeUsageReport.decode(Data(#"{"type":"result","num_turns":1}"#.utf8))
-        #expect(result.usedModel && result.usage == nil)
+    @Test func readsTheWindowsWhenTheListIsMissing() {
+        let answer = #"{"type":"control_response","response":{"subtype":"success","response":{"rate_limits":{"five_hour":{"utilization":22,"resets_at":"2026-12-23T15:40:00+00:00"},"seven_day":{"utilization":75,"resets_at":"2026-12-30T08:00:00+00:00"},"seven_day_opus":null,"model_scoped":[{"display_name":"Fable","utilization":3,"resets_at":"2026-12-30T08:00:00+00:00"}]}}}}"#
+        let usage = ClaudeUsageReport.decode(Data(answer.utf8))
+        #expect(usage?.namedMetrics.map(\.name) == ["Session", "Weekly", "Weekly Fable"])
+        #expect(usage?.namedMetrics.map(\.metric.percent) == [22, 75, 3])
+    }
+
+    @Test func nothingFromARefusalOrAPlanWithoutLimits() {
+        #expect(ClaudeUsageReport.decode(Data(#"{"type":"control_response","response":{"subtype":"error","error":"Unsupported control request"}}"#.utf8)) == nil)
+        #expect(ClaudeUsageReport.decode(Data(#"{"type":"control_response","response":{"subtype":"success","response":{"rate_limits_available":false,"rate_limits":null}}}"#.utf8)) == nil)
+        #expect(ClaudeUsageReport.decode(Data("not json".utf8)) == nil)
+    }
+
+    /// The request never carries a message for a model.
+    @Test func asksOnlyForUsage() throws {
+        let request = try #require(try JSONSerialization.jsonObject(with: Data(ClaudeUsageReport.request.utf8)) as? [String: Any])
+        #expect(request["type"] as? String == "control_request")
+        #expect((request["request"] as? [String: Any])?["subtype"] as? String == "get_usage")
     }
 
     @Test func onlyRunsOnCheckedVersions() {
         #expect(ClaudeUsageReport.isSupported(version: "2.1.355 (Claude Code)"))
-        #expect(ClaudeUsageReport.isSupported(version: "2.1.352"))
+        #expect(!ClaudeUsageReport.isSupported(version: "2.1.354"))
         #expect(ClaudeUsageReport.isSupported(version: "3.0.0"))
         #expect(!ClaudeUsageReport.isSupported(version: "2.1.99 (Claude Code)"))
         #expect(!ClaudeUsageReport.isSupported(version: "unknown"))

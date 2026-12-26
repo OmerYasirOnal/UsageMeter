@@ -22,7 +22,9 @@ struct MenuBarContentView: View {
             statusIncidentRow
 
             if !liveUsages.isEmpty {
-                LimitFocusView(usages: liveUsages, paceWarnings: paceWarnings)
+                LimitFocusView(usages: liveUsages, paceWarnings: paceWarnings) {
+                    model.snapshot.windowSpend(for: $0, now: $1)
+                }
             }
             // With no usage at all, the Today row already asks for the folders.
             ForEach(model.limitProviders.filter {

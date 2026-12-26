@@ -44,6 +44,8 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
     public var unreadableSessionCount: Int
     /// Per-day buckets by working folder and exact model.
     public var dailyByFolder: [DayFolderUsage]
+    /// The last days by time of day, for the limit windows.
+    public var recentSpend: RecentSpend
 
     public init(
         provider: AIProvider,
@@ -52,8 +54,10 @@ public struct ProviderLocalStats: Codable, Sendable, Equatable {
         sessionCount: Int = 0,
         recordCount: Int = 0,
         unreadableSessionCount: Int = 0,
-        dailyByFolder: [DayFolderUsage] = []
+        dailyByFolder: [DayFolderUsage] = [],
+        recentSpend: RecentSpend = RecentSpend()
     ) {
+        self.recentSpend = recentSpend
         self.provider = provider
         self.total = total
         self.today = today
