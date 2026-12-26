@@ -8,46 +8,27 @@ public struct UsageMetric: Codable, Sendable, Equatable {
     public var resetsAt: Date?
 
     public init(percent: Double, resetsAt: Date? = nil) {
-        self.percent = percent
+        self.percent = percent.isFinite ? min(max(percent, 0), 1_000) : 0
         self.resetsAt = resetsAt
     }
 
-    /// Clamped-to-0 integer percent for compact display.
-    public var displayPercent: Int { Int(max(0, percent).rounded()) }
-}
-
-/// Real money the account has spent on pay-as-you-go / overage credit, straight
-/// from claude.ai's own usage response (`spend.used`). Unlike the Claude Code
-/// "API value" estimate, this is the user's *actual* spend.
-public struct SpendInfo: Codable, Sendable, Equatable {
-    public var usedMinor: Int       // amount in minor units (e.g. cents)
-    public var currency: String     // ISO code, e.g. "USD"
-    public var exponent: Int        // minor-unit exponent, e.g. 2 → /100
-    public var canPurchaseCredits: Bool
-
-    public init(usedMinor: Int, currency: String, exponent: Int, canPurchaseCredits: Bool = false) {
-        self.usedMinor = usedMinor
-        self.currency = currency
-        self.exponent = exponent
-        self.canPurchaseCredits = canPurchaseCredits
+    public func isExpired(now: Date) -> Bool {
+        resetsAt.map { $0 <= now } ?? false
     }
 
-    /// The spent amount in major units (e.g. dollars). Negative ("used" can't be
-    /// negative) is clamped to 0; the exponent is bounded so a bad value can't
-    /// zero out or explode the amount.
-    public var usedAmount: Double {
-        let boundedExponent = min(max(0, exponent), 6)
-        return Double(max(0, usedMinor)) / pow(10.0, Double(boundedExponent))
-    }
+    /// Whole percent for compact display.
+    public var displayPercent: Int { Int(min(max(percent, 0), 1_000).rounded()) }
+
+    /// Whole percent still free, so that it and `displayPercent` always add up to 100.
+    public var displayPercentLeft: Int { max(0, 100 - displayPercent) }
 }
 
-/// The headline account numbers (Source A — claude.ai). The *primary* numbers,
+/// The headline account numbers (Source A). The *primary* numbers,
 /// mirroring `claude.ai/settings/usage`: the current 5-hour session, the rolling
 /// 7-day window, and (when the plan exposes it) the separate weekly Opus limit.
 ///
-/// Populated in Milestone 2 via `LiveAccountUsageClient`. When not logged in / the
-/// endpoint is unknown / a fetch fails, this is `nil` and the app runs in
-/// local-only mode (Sources B + C).
+/// Read from what Claude Code reports to its status line (see `StatusLineBridge`).
+/// `nil` until connected, and the app then runs on local logs and status only.
 public struct AccountUsage: Codable, Sendable, Equatable {
     public var session: UsageMetric?
     public var weekly: UsageMetric?
@@ -56,8 +37,6 @@ public struct AccountUsage: Codable, Sendable, Equatable {
     /// Separate weekly Fable limit, when the account/plan reports one (a
     /// model-scoped entry in the `limits[]` array, not a top-level window).
     public var weeklyFable: UsageMetric?
-    /// Real pay-as-you-go spend from claude.ai (the user's actual money).
-    public var spend: SpendInfo?
     /// When these numbers were fetched.
     public var fetchedAt: Date?
 
@@ -66,15 +45,39 @@ public struct AccountUsage: Codable, Sendable, Equatable {
         weekly: UsageMetric? = nil,
         weeklyOpus: UsageMetric? = nil,
         weeklyFable: UsageMetric? = nil,
-        spend: SpendInfo? = nil,
         fetchedAt: Date? = nil
     ) {
         self.session = session
         self.weekly = weekly
         self.weeklyOpus = weeklyOpus
         self.weeklyFable = weeklyFable
-        self.spend = spend
         self.fetchedAt = fetchedAt
+    }
+
+    /// Every populated window with its stable name — the one list the UI,
+    /// projections and notifications iterate, so no window is forgotten.
+    public var namedMetrics: [(name: String, metric: UsageMetric)] {
+        [("Session", session), ("Weekly", weekly), ("Weekly Opus", weeklyOpus), ("Weekly Fable", weeklyFable)]
+            .compactMap { name, metric in metric.map { (name, $0) } }
+    }
+
+    /// The limit that will stop the user first.
+    public var bindingMetric: (name: String, metric: UsageMetric)? {
+        namedMetrics.max { $0.metric.percent < $1.metric.percent }
+    }
+
+    /// Without windows that have already reset: their percentage describes a
+    /// period that is over. Nil when nothing current is left.
+    public func droppingExpiredWindows(now: Date) -> AccountUsage? {
+        func live(_ metric: UsageMetric?) -> UsageMetric? {
+            metric.flatMap { $0.isExpired(now: now) ? nil : $0 }
+        }
+        var usage = self
+        usage.session = live(session)
+        usage.weekly = live(weekly)
+        usage.weeklyOpus = live(weeklyOpus)
+        usage.weeklyFable = live(weeklyFable)
+        return usage.hasAnyMetric ? usage : nil
     }
 
     /// Whether any dimension was actually populated.

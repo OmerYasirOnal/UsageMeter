@@ -1,38 +1,85 @@
 import Foundation
 
-/// The data engine: an actor that orchestrates the three decoupled sources off
-/// the main thread. The UI talks to it via async calls and renders the returned
-/// `EngineSnapshot`.
+/// The data engine: an actor that orchestrates the decoupled sources off the
+/// main thread and returns immutable `EngineSnapshot`s.
 ///
 /// Decoupling guarantee: a failure in any one source never breaks the others.
-///   • Source B (`ClaudeCodeSource`) — always available, no auth.
-///   • Source C (`StatusClient`) — failure keeps the last good status.
-///   • Source A (`AccountUsageClient`) — `nil`/throw → local-only mode; B and C
-///     still render.
+///   • Local logs (Claude Code, Codex): no auth; scanned on their own actors, so
+///     a long first scan never delays limits or status.
+///   • Status page: a failure keeps the last good status.
+///   • Limits (Claude, ChatGPT, AGY): `nil`/throw → that provider shows no limits;
+///     everything else still renders.
 public actor DataEngine {
     private var configuration: EngineConfiguration
 
-    private let claudeCode: ClaudeCodeSource
+    private let claudeScanner: ClaudeScanner
+    private let codexScanner: CodexScanner?
     private let statusClient: any StatusClient
     private let accountClient: any AccountUsageClient
+    private let providerClients: [AIProvider: any ProviderUsageClient]
+    private let codexDirectory: @Sendable () -> URL?
     private let statusStore: StatusStore
+    private let resolver: ProjectResolver
+    private let live = LiveUsageTracker()
 
-    /// Last good status (Source C), seeded from disk so launch shows it instantly.
+    /// Last good status, seeded from disk so launch shows it instantly.
     private var lastStatus: ServiceStatus?
+    private var lastClaude: (stats: ClaudeCodeStats, updated: Date?)?
+    private var lastCodex: ProviderLocalStats?
 
-    /// Account (Source A) politeness throttle: the unofficial claude.ai endpoint is
-    /// hit at most once per `accountFloor`, no matter how many callers fire
-    /// (background loop, popover, wake, network reconnect, manual button). Between
-    /// hits, the last good value is served — carrying its real `fetchedAt` so the UI
-    /// can show how old it is.
-    private var lastAccountFetchAt: Date?
-    private var lastAccount: AccountUsage?
-    private static let accountFloor: TimeInterval = 60
-    /// How long a last-good account value may be served after a FAILED fetch
-    /// before degrading to local-only. Bounded so a dead session (401 → nil)
-    /// can't show stale numbers forever, while a transient blip (offline, 5xx,
-    /// decode hiccup) doesn't blank the UI and reset burn baselines.
-    private static let accountStaleTTL: TimeInterval = 30 * 60
+    /// A limits source: its last good reading and when it was last asked. Asked at
+    /// most once per `limitsFloor`, however many triggers fire (timer, popover, wake),
+    /// and less often while it keeps failing: each question starts a command.
+    private struct Source<Value: Sendable> {
+        private(set) var reading: (value: Value, readAt: Date)?
+        private var attemptedAt: Date?
+        private var failures = 0
+        private(set) var generation = 0
+
+        func isDue(_ now: Date) -> Bool {
+            guard let attemptedAt else { return true }
+            let wait = failures < 2 ? limitsFloor : [300, 900, 1800][min(failures - 2, 2)]
+            return now.timeIntervalSince(attemptedAt) >= wait
+        }
+
+        mutating func begin(_ now: Date) -> Int {
+            attemptedAt = now
+            return generation
+        }
+
+        /// Ignored when the source was cleared while it was being read.
+        mutating func finish(_ value: Value?, started: Int, now: Date) {
+            guard started == generation else { return }
+            if let value {
+                reading = (value, now)
+                failures = 0
+            } else {
+                failures += 1
+                if let reading, now.timeIntervalSince(reading.readAt) >= staleTTL { self.reading = nil }
+            }
+        }
+
+        mutating func clear() {
+            reading = nil
+            attemptedAt = nil
+            failures = 0
+            generation += 1
+        }
+
+        mutating func forgetFailures() {
+            guard failures > 0 else { return }
+            failures = 0
+            attemptedAt = nil
+        }
+    }
+    private var account = Source<AccountUsage>()
+    private var providers: [AIProvider: Source<ProviderUsage>] = [:]
+    private var statusAttemptedAt: Date?
+    static let limitsFloor: TimeInterval = 60
+    /// How long the last good reading is served after a FAILED one. Bounded so a
+    /// dead source can't show old numbers forever, while a blip (offline, CLI
+    /// timeout) doesn't blank the UI.
+    static let staleTTL: TimeInterval = 30 * 60
 
     public init(
         configuration: EngineConfiguration = EngineConfiguration(),
@@ -40,113 +87,229 @@ public actor DataEngine {
         statusStore: StatusStore = StatusStore(),
         statusClient: any StatusClient = LiveStatusClient(),
         accountClient: any AccountUsageClient = LocalOnlyAccountUsageClient(),
-        pricing: Pricing = .loadFromMainBundle(),
-        calendar: Calendar = .current,
-        claudeCodeSource: ClaudeCodeSource? = nil
+        providerClients: [any ProviderUsageClient] = [],
+        codexTracker: CodexUsageTracker? = nil,
+        codexDirectory: @escaping @Sendable () -> URL? = { nil },
+        calendar: Calendar = .autoupdatingCurrent,
+        claudeCodeSource: ClaudeCodeSource? = nil,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         self.configuration = configuration
         self.statusStore = statusStore
+        self.resolver = ProjectResolver(home: homeDirectory)
         self.statusClient = statusClient
         self.accountClient = accountClient
-        self.claudeCode = claudeCodeSource
-            ?? LocalClaudeCodeSource(store: recordStore, pricing: pricing, calendar: calendar)
+        self.providerClients = Dictionary(providerClients.map { ($0.provider, $0) }, uniquingKeysWith: { $1 })
+        self.codexScanner = codexTracker.map(CodexScanner.init)
+        self.codexDirectory = codexDirectory
+        self.claudeScanner = ClaudeScanner(source: claudeCodeSource
+            ?? LocalClaudeCodeSource(store: recordStore, calendar: calendar))
         self.lastStatus = statusStore.load()
     }
-
-    public var currentConfiguration: EngineConfiguration { configuration }
 
     public func updateConfiguration(_ newValue: EngineConfiguration) {
         configuration = newValue
     }
 
-    /// Immediate snapshot from caches (cheap; no scan or network). Call on launch
-    /// so the menu bar shows last-known values instantly.
-    public func cachedSnapshot() -> EngineSnapshot {
-        let stats = claudeCode.cachedStats(now: Date())
-        return EngineSnapshot(
-            claudeCode: stats,
-            status: lastStatus,
-            account: nil,
-            lastUpdated: claudeCode.lastUpdated
-        )
+    /// Immediate snapshot from caches (no scan or network). Call on launch so the
+    /// menu bar shows last-known values instantly.
+    public func cachedSnapshot() async -> EngineSnapshot {
+        if isEnabled(.claude) { lastClaude = await claudeScanner.cached(now: Date()) }
+        return snapshot(now: Date())
     }
 
-    /// Incrementally rescan Source B.
-    public func refreshClaudeCode() -> ClaudeCodeStats {
-        claudeCode.refresh(roots: configuration.projectRoots, now: Date())
+    /// Refresh every enabled source. When the log scan or the limits take noticeably
+    /// longer than the other, `onPartial` delivers what is already in.
+    public func refreshAll(
+        now: Date = Date(),
+        onPartial: (@Sendable (EngineSnapshot) async -> Void)? = nil
+    ) async -> EngineSnapshot {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await self.refreshLogs(now: now); return true }
+            group.addTask { await self.refreshOnlineSources(now: now); return true }
+            _ = await group.next()
+            if let onPartial {
+                group.addTask { try? await Task.sleep(for: .milliseconds(400)); return false }
+                if await group.next() == false {
+                    await onPartial(snapshot(now: now))
+                    _ = await group.next()
+                }
+                group.cancelAll()
+            }
+        }
+        Self.returnUnusedMemory()
+        return snapshot(now: now)
     }
 
-    /// Refresh Source C. On failure, keep (and return) the last good status.
+    /// Reading logs leaves freed memory that the allocator keeps for later, although a
+    /// menu bar app then sits idle for minutes. Give it back to the system.
+    public static func returnUnusedMemory() { malloc_zone_pressure_relief(nil, 0) }
+
+    private func refreshLogs(now: Date) async {
+        async let claude: Void = refreshClaudeCode(now: now)
+        async let codex: Void = refreshCodexLocal(now: now)
+        _ = await (claude, codex)
+    }
+
+    private func refreshOnlineSources(now: Date) async {
+        async let status = refreshStatus(now: now)
+        async let account = refreshAccount(now: now)
+        async let chatGPT = refreshProvider(.chatgpt, now: now)
+        async let antigravity = refreshProvider(.antigravity, now: now)
+        _ = await (status, account, chatGPT, antigravity)
+    }
+
+    // MARK: - Local logs
+
+    func refreshClaudeCode(now: Date = Date()) async {
+        guard isEnabled(.claude) else { lastClaude = nil; return }
+        lastClaude = await claudeScanner.refresh(roots: configuration.projectRoots, now: now)
+    }
+
+    func refreshCodexLocal(now: Date = Date()) async {
+        guard isEnabled(.chatgpt), let codexScanner, let directory = codexDirectory() else {
+            lastCodex = nil
+            return
+        }
+        lastCodex = await codexScanner.refresh(directory, now: now)
+    }
+
+    /// The last few hours, message by message. Reads only what the logs gained
+    /// since the previous call, so a visible view can ask every few seconds.
+    public func refreshLive(now: Date = Date()) async -> [LiveEvent] {
+        let events = await live.refresh(
+            claudeRoots: isEnabled(.claude) ? configuration.projectRoots : [],
+            codexDirectory: isEnabled(.chatgpt) ? codexDirectory() : nil, now: now)
+        return events.map { event in
+            LiveEvent(at: event.at, provider: event.provider,
+                      project: event.provider == .claude ? resolver.project(forSlug: event.folder) : resolver.project(forPath: event.folder),
+                      modelID: event.modelID, usage: event.usage)
+        }
+    }
+
+    // MARK: - Status
+
     @discardableResult
-    public func refreshStatus() async -> ServiceStatus? {
-        do {
-            let status = try await statusClient.fetch()
+    public func refreshStatus(now: Date = Date()) async -> ServiceStatus? {
+        if let statusAttemptedAt, now.timeIntervalSince(statusAttemptedAt) < Self.limitsFloor { return lastStatus }
+        statusAttemptedAt = now
+        if let status = try? await statusClient.fetch() {
             lastStatus = status
             statusStore.save(status)
-            return status
-        } catch {
-            return lastStatus
         }
+        return lastStatus
     }
 
-    /// Refresh Source A. `nil` → local-only mode (never throws to the caller).
-    /// Floor-guarded: within `accountFloor` of the last successful fetch it returns
-    /// the cached value without touching the network, so any number of event
-    /// triggers stays polite (≤ 1 endpoint hit per minute). On a failed fetch the
-    /// last good value is served for up to `accountStaleTTL` — carrying its real
-    /// `fetchedAt` so the UI can show how old it is — and the floor is NOT
-    /// stamped, so the next trigger retries immediately.
+    // MARK: - Limits
+
+    /// Claude limits, or nil when none are known. Never throws to the caller.
+    @discardableResult
     public func refreshAccount(now: Date = Date()) async -> AccountUsage? {
-        if let last = lastAccountFetchAt, now.timeIntervalSince(last) < Self.accountFloor {
-            return lastAccount
+        guard isEnabled(.claude) else { return nil }
+        if account.isDue(now) {
+            let started = account.begin(now)
+            var usage = (try? await accountClient.currentUsage()) ?? nil
+            // The client knows when the numbers were measured; only fill a gap.
+            if usage != nil, usage?.fetchedAt == nil { usage?.fetchedAt = now }
+            account.finish(usage, started: started, now: now)
         }
-        let fetched = (try? await accountClient.currentUsage()) ?? nil
-        guard var usage = fetched else {
-            if let lastGood = lastAccount, let fetchedAt = lastGood.fetchedAt,
-               now.timeIntervalSince(fetchedAt) < Self.accountStaleTTL {
-                return lastGood
-            }
-            lastAccount = nil
-            return nil
+        return currentAccount(now)
+    }
+
+    /// One extra provider's limits (ChatGPT, AGY), or nil when none are known.
+    @discardableResult
+    public func refreshProvider(_ provider: AIProvider, now: Date = Date()) async -> ProviderUsage? {
+        guard isEnabled(provider), let client = providerClients[provider] else { return nil }
+        if providers[provider, default: Source()].isDue(now) {
+            let started = providers[provider, default: Source()].begin(now)
+            var usage = (try? await client.currentUsage()) ?? nil
+            if usage != nil, usage?.fetchedAt == nil { usage?.fetchedAt = now }
+            providers[provider, default: Source()].finish(usage, started: started, now: now)
         }
-        usage.fetchedAt = now             // real fetch time → honest freshness in the UI
-        lastAccount = usage
-        lastAccountFetchAt = now
-        return usage
+        return currentLimits(provider, now)
     }
 
-    /// Full refresh of all sources, returning a unified snapshot. Source C and A
-    /// run concurrently; Source B is local/fast and runs inline.
-    public func refreshAll() async -> EngineSnapshot {
-        async let statusTask = refreshStatus()
-        async let accountTask = refreshAccount()
-        let stats = refreshClaudeCode()
-        // Capture synchronously BEFORE suspending so actor reentrancy during the
-        // awaits cannot make the returned snapshot internally inconsistent.
-        let updated = claudeCode.lastUpdated
-        let status = await statusTask
-        let account = await accountTask
-        return EngineSnapshot(
-            claudeCode: stats,
-            status: status,
-            account: account,
-            lastUpdated: updated
-        )
+    /// Forget one provider's limits so the next refresh asks its source at once
+    /// (after connecting, disconnecting, or changing folder access).
+    public func clearLimits(for provider: AIProvider) {
+        if provider == .claude { account.clear() } else { providers[provider, default: Source()].clear() }
     }
 
-    /// Drop the account (Source A) throttle cache so the next refresh fetches
-    /// immediately. Call on logout so a stale account can't be served during the
-    /// 60s window, and so re-login shows fresh numbers at once.
-    public func clearAccountCache() {
-        lastAccount = nil
-        lastAccountFetchAt = nil
+    /// Ask failing sources again at once: the user pressed refresh, or the network is back.
+    public func retryFailedSources() {
+        account.forgetFailures()
+        for provider in providers.keys { providers[provider]?.forgetFailures() }
     }
 
-    /// Clear all cached state.
-    public func resetCache() {
-        claudeCode.reset()
+    // MARK: - Reset
+
+    /// Clear every cache, on disk and in memory.
+    public func resetCache() async {
+        await claudeScanner.reset()
+        await codexScanner?.reset()
         statusStore.clear()
         lastStatus = nil
-        clearAccountCache()
+        lastClaude = nil
+        lastCodex = nil
+        account.clear()
+        for provider in providers.keys { providers[provider]?.clear() }
+        statusAttemptedAt = nil
     }
+
+    // MARK: - Private
+
+    private func isEnabled(_ provider: AIProvider) -> Bool {
+        configuration.enabledProviders.contains(provider)
+    }
+
+    private func currentAccount(_ now: Date) -> AccountUsage? {
+        isEnabled(.claude) ? account.reading?.value.droppingExpiredWindows(now: now) : nil
+    }
+
+    private func currentLimits(_ provider: AIProvider, _ now: Date) -> ProviderUsage? {
+        isEnabled(provider) ? providers[provider]?.reading?.value.droppingExpiredWindows(now: now) : nil
+    }
+
+    private func snapshot(now: Date) -> EngineSnapshot {
+        EngineSnapshot(
+            claudeCode: lastClaude?.stats ?? .empty,
+            codexLocal: lastCodex,
+            status: lastStatus,
+            account: currentAccount(now),
+            chatGPT: currentLimits(.chatgpt, now),
+            antigravity: currentLimits(.antigravity, now),
+            lastUpdated: lastClaude?.updated,
+            ledger: UsageLedger.build(claude: lastClaude?.stats.dailyByFolder ?? [], codex: lastCodex?.dailyByFolder ?? [],
+                                      resolver: resolver)
+        )
+    }
+}
+
+/// Serializes the (non-thread-safe) Claude Code source off the engine actor.
+private actor ClaudeScanner {
+    private let source: ClaudeCodeSource
+
+    init(source: ClaudeCodeSource) { self.source = source }
+
+    func cached(now: Date) -> (stats: ClaudeCodeStats, updated: Date?) {
+        (source.cachedStats(now: now), source.lastUpdated)
+    }
+
+    func refresh(roots: [URL], now: Date) -> (stats: ClaudeCodeStats, updated: Date?) {
+        (source.refresh(roots: roots, now: now), source.lastUpdated)
+    }
+
+    func reset() { source.reset() }
+}
+
+private actor CodexScanner {
+    private let tracker: CodexUsageTracker
+
+    init(_ tracker: CodexUsageTracker) { self.tracker = tracker }
+
+    func refresh(_ directory: URL, now: Date) -> ProviderLocalStats? {
+        tracker.refresh(codexDirectory: directory, now: now)
+    }
+
+    func reset() { tracker.reset() }
 }

@@ -55,18 +55,9 @@ enum Theme {
     /// Status-page "maintenance" state (slate blue, distinct from ok/warning).
     static let maintenance = Color(light: 0x3B6EA8, dark: 0x7FB0E8)
 
-    /// Quota bar/track fill that escalates as a limit nears (CVD-safe ramp).
-    static func usageColor(_ percent: Double) -> Color {
-        switch percent {
-        case 90...: return danger
-        case 75..<90: return warning
-        default: return accent
-        }
-    }
-
     /// The menu-bar gauge fill: the plum/fuchsia gauge-brand purple normally,
-    /// escalating to amber/red as the session limit nears. Mirrors `usageColor`
-    /// but is keyed to `data` (the gauge brand mark) rather than the interactive
+    /// escalating to amber/red as the session limit nears. It is
+    /// keyed to `data` (the gauge brand mark) rather than the interactive
     /// `accent` — the filling ring *is* data, not a control.
     static func gaugeFillColor(_ percent: Double) -> Color {
         switch percent {
@@ -86,13 +77,6 @@ enum Theme {
         }
     }
 
-    /// Usage-history chart bar gradient (data ink).
-    static let chartTop = Color(light: 0xC77DD1, dark: 0xF0A8F5)
-    static let chartBottom = Color(light: 0x86198F, dark: 0xC026D3)
-    static var chartGradient: LinearGradient {
-        LinearGradient(colors: [chartTop, chartBottom], startPoint: .top, endPoint: .bottom)
-    }
-
     /// Opaque heatmap ramp (levels 1–4). Opaque on purpose: translucent accent
     /// steps shifted with the card behind them and vanished in dark mode.
     static let heat: [Color] = [
@@ -107,24 +91,25 @@ enum Theme {
     static let corner: CGFloat = 12
     static let cardCorner: CGFloat = 14
 
-    /// Fixed-order categorical color for model-family IDENTITY (which model),
-    /// not magnitude — the one deliberate departure from Kiln's single data
-    /// hue. Order is fixed (ModelFamily's declared case order) and never
-    /// re-cycled by a bar's rank; validated for CVD-safe adjacency via the
-    /// dataviz skill's palette checker (worst all-pairs floor ~8-12 ΔE, legal
-    /// because segments always ship with a visible legend + hover tooltip —
-    /// never color-alone). See
-    /// docs/superpowers/specs/2026-07-10-project-model-analytics-design.md.
-    static func modelColor(_ family: ModelFamily) -> Color {
-        switch family {
-        case .opus: return Color(light: 0x2A78D6, dark: 0x3987E5)
-        case .sonnet: return Color(light: 0x1BAF7A, dark: 0x199E70)
-        case .haiku: return Color(light: 0xEDA100, dark: 0xC98500)
-        case .fable: return Color(light: 0xE87BA4, dark: 0xC1467A)
-        case .mythos: return Color(light: 0xEB6834, dark: 0xD95926)
-        case .unknown: return Color(nsColor: .systemGray)
+    /// Distinct identity colors for each AI provider — used in the 3-segment
+    /// menu-bar gauge and matching provider header dots in the popover/dashboard.
+    static func providerColor(_ provider: AIProvider) -> Color {
+        switch provider {
+        case .claude:      return data                                         // violet/fuchsia
+        case .chatgpt:     return Color(light: 0x0D9488, dark: 0x34D399)       // emerald/teal
+        case .antigravity: return Color(light: 0x2563EB, dark: 0x60A5FA)       // cobalt/sky blue
         }
     }
+
+    /// The provider's own color until its limit gets close.
+    static func limitColor(_ provider: AIProvider, _ percent: Double) -> Color {
+        switch percent {
+        case 90...: return danger
+        case 75..<90: return warning
+        default: return providerColor(provider)
+        }
+    }
+
 }
 
 /// User-selectable appearance (M3 deliverable).
@@ -224,7 +209,7 @@ struct SampleDataBanner: View {
     private var banner: some View {
         HStack(spacing: 7) {
             Image(systemName: "wand.and.stars")
-            Text("Sample data — for preview only")
+            Text("Sample data, for preview only")
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -238,14 +223,13 @@ struct SampleDataBanner: View {
     }
 }
 
-/// A rounded card with the native inset fill + hairline border, so edges hold
-/// in both appearances (the old flat 5%-primary wash disappeared in dark mode).
+/// A rounded card that stands out from the window in both appearances.
 struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(12)
             .background(
-                Color(nsColor: .quaternarySystemFill),
+                Color(light: 0xFFFFFF, dark: 0x2A2A2E),
                 in: RoundedRectangle(cornerRadius: Theme.cardCorner, style: .continuous)
             )
             .overlay(

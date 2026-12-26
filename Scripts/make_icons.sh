@@ -2,22 +2,22 @@
 #
 # Generate the UsageMeter app icon — fully reproducible from code.
 #
-# Renders the "gaugefill" concept (a coral squircle + bright filled gauge arc
-# showing the consumption level) at every macOS size via a pure CoreGraphics
+# Renders the "odak" concept (a violet squircle + the popover's dial: a filled arc
+# showing the consumption level, a dot at its end and one in the middle) at every macOS size via a pure CoreGraphics
 # renderer (Scripts/icon/render.swift — headless, no display needed). Each size
-# is rendered NATIVELY so the small-size-optimized variants (track/needle dropped
+# is rendered NATIVELY so the small-size-optimized variants (track/end dot dropped
 # when tiny) are baked into the iconset rather than naively downscaled.
 #
 # Outputs (committed):
 #   Resources/AppIcon.icns                                  (for make_app.sh)
 #   Resources/Assets.xcassets/AppIcon.appiconset/*.png      (for the Xcode/App Store target)
 #
-# Usage: ./Scripts/make_icons.sh [concept]      (default: gaugefill)
+# Usage: ./Scripts/make_icons.sh [concept]      (default: odak)
 #
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CONCEPT="${1:-gaugefill}"
+CONCEPT="${1:-odak}"
 RENDER="Scripts/icon/render.swift"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 APPICONSET="Resources/Assets.xcassets/AppIcon.appiconset"
@@ -68,11 +68,7 @@ JSON
 echo "▸ Building Resources/AppIcon.icns…"
 iconutil -c icns "${ICONSET}" -o Resources/AppIcon.icns
 
-# Keep a 1024 master around for the README / App Store listing.
-cp "${APPICONSET}/icon_512x512@2x.png" Resources/AppIcon-1024.png
-
 rm -rf "$(dirname "${ICONSET}")"
 echo "✓ Icon generated:"
 echo "    Resources/AppIcon.icns"
 echo "    ${APPICONSET}/ (10 PNGs + Contents.json)"
-echo "    Resources/AppIcon-1024.png (master)"

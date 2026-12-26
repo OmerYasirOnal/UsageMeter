@@ -17,6 +17,8 @@ public struct ScannedFile: Sendable, Equatable, Hashable {
 
     /// Stable cache key.
     public var path: String { url.path }
+
+    static func isSubagentPath(_ path: String) -> Bool { path.contains("/subagents/") }
 }
 
 /// The result of comparing a fresh scan against a previous mtime snapshot.
@@ -38,9 +40,9 @@ public struct ScanDiff: Sendable, Equatable {
 /// Discovers Claude Code session JSONL files and supports incremental re-scans.
 ///
 /// Layout: `<root>/<project-slug>/<session-id>.jsonl`, one folder per project.
-/// We **skip** any path containing a `subagents` component to avoid double-counting
-/// sidechain work at the project/session level (sidechain *records* are also
-/// filtered in `JSONLParser`, so we are robust to both layouts).
+/// Subagent transcripts (`<session-id>/subagents/*.jsonl`) are included: they are
+/// separate API requests that consume quota. They belong to their parent session,
+/// so `ScannedFile.isSubagentPath` keeps them out of session counts.
 ///
 /// `@unchecked Sendable`: the only stored state is a `FileManager`, which Apple
 /// documents as thread-safe for the file operations used here.
@@ -66,6 +68,8 @@ public struct ProjectScanner: @unchecked Sendable {
     /// (no crash, no error) so a brand-new machine yields an empty list.
     public func scan(roots: [URL]) -> [ScannedFile] {
         var results: [ScannedFile] = []
+        // One folder can lie inside another; each file counts once.
+        var seen = Set<String>()
         for root in roots {
             var isDir: ObjCBool = false
             guard fileManager.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else {
@@ -78,12 +82,16 @@ public struct ProjectScanner: @unchecked Sendable {
             ) else {
                 continue
             }
+            let realRoot = root.resolvingSymlinksInPath().path
             for projectDir in projectDirs {
                 guard (try? projectDir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
                     continue
                 }
                 let projectID = projectDir.lastPathComponent
-                results.append(contentsOf: scanProject(projectDir, projectID: projectID))
+                results += scanProject(projectDir, projectID: projectID).filter { file in
+                    let path = file.path
+                    return seen.insert(path.hasPrefix(root.path) ? realRoot + path.dropFirst(root.path.count) : path).inserted
+                }
             }
         }
         return results
@@ -91,7 +99,7 @@ public struct ProjectScanner: @unchecked Sendable {
 
     private func scanProject(_ projectDir: URL, projectID: String) -> [ScannedFile] {
         var files: [ScannedFile] = []
-        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey, .fileSizeKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard let enumerator = fileManager.enumerator(
             at: projectDir,
             includingPropertiesForKeys: keys,
@@ -101,13 +109,10 @@ public struct ProjectScanner: @unchecked Sendable {
         }
 
         for case let url as URL in enumerator {
-            // Skip anything under a `subagents/` folder (top-level dedup safety).
-            if url.pathComponents.contains("subagents") {
-                continue
-            }
             guard url.pathExtension.lowercased() == "jsonl" else { continue }
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
-            if values.isDirectory == true { continue }
+            // Opening a pipe would block, and a link can lead anywhere.
+            guard values.isRegularFile == true else { continue }
             let modifiedAt = values.contentModificationDate ?? Date(timeIntervalSince1970: 0)
             let size = values.fileSize ?? 0
             files.append(ScannedFile(url: url, projectID: projectID, modifiedAt: modifiedAt, size: size))

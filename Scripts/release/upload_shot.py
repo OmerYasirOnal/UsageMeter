@@ -1,6 +1,23 @@
-import asc, hashlib, json, urllib.request, sys
+import asc, hashlib, pathlib, urllib.request, sys
 
-VLOC = "aad4ce77-1b02-4fc6-acb5-d07739eecf59"
+# Adds one screenshot to the App Store version named in ../../VERSION (en-US).
+# This changes the listing in App Store Connect, so it needs CONFIRM=1.
+import os
+if os.environ.get("CONFIRM") != "1":
+    sys.exit("usage: CONFIRM=1 python3 upload_shot.py <2880x1800.png>")
+APP = "6786227263"
+VERSION_NAME = (pathlib.Path(__file__).parents[2] / "VERSION").read_text().split()[0]
+
+def find(path, what):
+    st, r = asc.call("GET", path)
+    found = r.get("data", []) if isinstance(r, dict) else []
+    if len(found) != 1:
+        sys.exit(f"expected one {what}, App Store Connect has {len(found)}")
+    return found[0]["id"]
+
+VID = find(f"/v1/apps/{APP}/appStoreVersions?filter[versionString]={VERSION_NAME}&filter[platform]=MAC_OS",
+           f"macOS version named {VERSION_NAME}")
+VLOC = find(f"/v1/appStoreVersions/{VID}/appStoreVersionLocalizations?filter[locale]=en-US", "en-US localization")
 FILE = sys.argv[1] if len(sys.argv) > 1 else "appstore_screenshot_1.png"
 data = open(FILE, "rb").read()
 size = len(data)
@@ -19,7 +36,7 @@ print("screenshot set:", setid)
 
 # 2. reserve the screenshot
 st, r = asc.call("POST", "/v1/appScreenshots", {"data": {"type": "appScreenshots",
-    "attributes": {"fileName": FILE, "fileSize": size},
+    "attributes": {"fileName": pathlib.Path(FILE).name, "fileSize": size},
     "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": setid}}}}})
 if "errors" in r: print("reserve FAILED:", r["errors"]); sys.exit(1)
 shotid = r["data"]["id"]

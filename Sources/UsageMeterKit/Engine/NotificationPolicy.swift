@@ -64,7 +64,7 @@ public enum NotificationPolicy {
     ) -> (alerts: [UsageAlert], state: MetricAlertState) {
         let cycleKey = Self.cycleKey(for: resetsAt)
         var state = prior ?? MetricAlertState(cycleKey: cycleKey)
-        if state.cycleKey != cycleKey {
+        if !isSameCycle(state.cycleKey, cycleKey) {
             state = MetricAlertState(cycleKey: cycleKey)   // new cycle → clear fired + samples
         }
         if state.cycleStartPercent == nil {
@@ -81,7 +81,7 @@ public enum NotificationPolicy {
             alerts.append(UsageAlert(
                 metric: metricName, kind: .threshold(highest),
                 title: "\(metricName): \(highest)%+ used",
-                body: "You've used over \(highest)% of your \(metricName) limit."))
+                body: "You've used \(Int(percent.rounded()))% of this limit."))
         }
         state.firedThresholds = Array(alreadyFired.union(crossedNow)).sorted()
 
@@ -98,8 +98,8 @@ public enum NotificationPolicy {
                     state.firedBurnRate = true
                     alerts.append(UsageAlert(
                         metric: metricName, kind: .burnRate,
-                        title: "\(metricName): on track to hit the limit",
-                        body: "At your recent pace you'll reach your \(metricName) limit before it resets."))
+                        title: "\(metricName): on track to hit this limit",
+                        body: "At your recent pace you'll reach it before it resets."))
                 }
             }
         }
@@ -107,11 +107,17 @@ public enum NotificationPolicy {
         return (alerts, state)
     }
 
-    /// Quantize the reset instant to the hour so sub-second/recomputed jitter (and
-    /// the heuristic decoder's relative-duration resets) don't reset state every poll.
+    /// The reset time in whole minutes. Compare with `isSameCycle`: sources report the
+    /// same reset with a little jitter.
     public static func cycleKey(for resetsAt: Date?) -> String {
         guard let resetsAt else { return "none" }
-        return String(Int(resetsAt.timeIntervalSince1970 / 3600))
+        return String(Int(resetsAt.timeIntervalSince1970 / 60))
+    }
+
+    public static func isSameCycle(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        guard let a = Int(a), let b = Int(b) else { return false }
+        return abs(a - b) <= 10
     }
 }
 
@@ -154,6 +160,7 @@ public enum DailyBudgetPolicy {
         }
         let n = Double(count)
         switch count {
+        case 1_000_000_000...: return trim(n / 1_000_000_000, "B")
         case 1_000_000...: return trim(n / 1_000_000, "M")
         case 1_000...: return trim(n / 1_000, "K")
         default: return "\(count)"

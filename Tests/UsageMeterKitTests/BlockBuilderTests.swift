@@ -4,7 +4,7 @@ import Foundation
 
 @Suite struct BlockBuilderTests {
     func builder() -> BlockBuilder {
-        BlockBuilder(calculator: CostCalculator(pricing: .defaults))
+        BlockBuilder()
     }
 
     @Test func floorsBlockStartToTheHourInUTC() {
@@ -48,7 +48,7 @@ import Foundation
         #expect(blocks.count == 2)
     }
 
-    @Test func marksActiveBlockAndComputesBurnRate() {
+    @Test func marksTheActiveBlock() {
         let now = TestTime.date("2026-06-30T12:00:00.000Z")
         let records = [
             makeRecord(id: "1", at: "2026-06-30T11:00:00.000Z", output: 600),
@@ -57,10 +57,7 @@ import Foundation
         let active = builder().activeBlock(from: records, now: now)
         #expect(active != nil)
         #expect(active?.isActive == true)
-        // block start floor(11:00) = 11:00, now = 12:00 → 60 min elapsed, 1200 tokens → 20 tok/min
-        #expect(abs((active?.burnRate(now: now) ?? 0) - 20.0) < 1e-6)
-        // projection over the full 5h (300 min) at 20/min = 6000
-        #expect(active?.projectedTokens(now: now) == 6000)
+        #expect(active?.totalTokens == 1200)
     }
 
     @Test func noActiveBlockWhenUsageIsStale() {

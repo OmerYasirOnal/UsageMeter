@@ -3,13 +3,13 @@
 <!--
   App Sandbox entitlements for the Mac App Store build (set on the Xcode app
   target). The SwiftPM `make app` build is ad-hoc signed and NOT sandboxed, so
-  this file is not applied there — see docs/APP_STORE.md.
+  this file is not applied there.
 
   - app-sandbox: required by the Mac App Store.
-  - network.client: status page (Source C) + claude.ai account (Source A).
-  - files.user-selected.read-only + bookmarks.app-scope: lets the user grant
-    read access to ~/.claude via NSOpenPanel, persisted as a security-scoped
-    bookmark (see ClaudeFolderAccess.swift).
+  - network.client: Claude's public status page.
+  - files.user-selected.read-write: saving CSV/PNG/.umteam exports.
+  - bookmarks.app-scope: remembers the ~/.claude and ~/.codex folders the user
+    grants via NSOpenPanel. Those bookmarks are created read-only.
 -->
 <plist version="1.0">
 <dict>
@@ -17,7 +17,7 @@
     <true/>
     <key>com.apple.security.network.client</key>
     <true/>
-    <key>com.apple.security.files.user-selected.read-only</key>
+    <key>com.apple.security.files.user-selected.read-write</key>
     <true/>
     <key>com.apple.security.files.bookmarks.app-scope</key>
     <true/>

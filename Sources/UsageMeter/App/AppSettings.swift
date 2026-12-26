@@ -1,65 +1,65 @@
 import Foundation
 import UsageMeterKit
 
+extension MenuBarReadout {
+    var label: String {
+        switch self {
+        case .iconOnly: return "Gauge only"
+        case .highest:  return "Highest limit"
+        case .limits:   return "Names and percentages"
+        case .tokens:   return "Today's tokens"
+        }
+    }
+}
+
 /// User-facing settings, persisted in `UserDefaults`.
 struct AppSettings: Equatable {
-    /// Override scan roots. Empty → use `ProjectScanner.defaultRoots()`.
-    var projectRootPaths: [String]
+    /// Extra scan roots in the store build; elsewhere they replace `ProjectScanner.defaultRoots()`.
+    var projectRootPaths: [String] = []
     /// Refresh cadence in minutes (clamped to a polite minimum).
-    var refreshIntervalMinutes: Double
-    var launchAtLogin: Bool
-    /// Show today's Claude Code token count next to the menu-bar icon.
-    var showTokensInMenuBar: Bool
-    /// Show the account session % as the menu-bar title (Source A, when logged in).
-    var showPercentInMenuBar: Bool
+    var refreshIntervalMinutes: Double = 3
+    var launchAtLogin = false
+    /// What the menu-bar item shows.
+    var menuBarReadout: MenuBarReadout = .iconOnly
+    /// Providers left out of the menu bar, though still shown everywhere else.
+    var menuBarHiddenProviders: Set<AIProvider> = []
+    /// Limits the popover shows beside the closest one, by id; nil for the automatic choice.
+    var popoverLimits: Set<String>?
+    /// Dashboard sections that are off until the user asks for them.
+    var extraSections: Set<DashboardSection> = []
     /// Notify at 75/90% and when on track to hit a limit before reset.
-    var notificationsEnabled: Bool
+    var notificationsEnabled = true
     /// Alert once per day when today's Claude Code usage crosses this many
     /// tokens. Works from local logs alone — no account needed. 0 = off.
-    var dailyBudgetTokens: Int
+    var dailyBudgetTokens = 0
     /// Color-scheme override.
-    var appearance: AppAppearance
+    var appearance: AppAppearance = .system
     /// Show synthetic sample usage so the app can be previewed before there's any
     /// real Claude Code history. Backs `DemoData.isEnabled` together with the
     /// `USAGEMETER_DEMO` env var.
-    var showSampleData: Bool
+    var showSampleData = false
+    /// Providers the user switched on or off. Absent → shown when its tool is
+    /// found on this Mac.
+    var providerVisibility: [AIProvider: Bool] = [:]
 
-    static let `default` = AppSettings(
-        projectRootPaths: [],
-        refreshIntervalMinutes: 1,
-        launchAtLogin: false,
-        showTokensInMenuBar: defaultShowTokensInMenuBar,
-        showPercentInMenuBar: true,
-        notificationsEnabled: true,
-        dailyBudgetTokens: 0,
-        appearance: .system,
-        showSampleData: false
-    )
-
-    /// The App Store build has no account %, so the menu bar would show a bare
-    /// glyph by default; start with today's token count visible there instead.
-    private static var defaultShowTokensInMenuBar: Bool {
-        #if APPSTORE
-        true
-        #else
-        false
-        #endif
-    }
+    static let `default` = AppSettings()
 
     /// Minimum polite refresh interval (seconds) regardless of the chosen minutes.
     static let minimumIntervalSeconds: TimeInterval = 60
 
-    var engineConfiguration: EngineConfiguration {
-        let roots: [URL]
-        if projectRootPaths.isEmpty {
-            roots = ProjectScanner.defaultRoots()
-        } else {
-            roots = projectRootPaths.map {
-                URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
-            }
-        }
-        let interval = max(Self.minimumIntervalSeconds, refreshIntervalMinutes * 60)
-        return EngineConfiguration(projectRoots: roots, refreshInterval: interval)
+    var projectRoots: [URL] {
+        #if APPSTORE
+        let defaults: [URL] = []   // the sandbox only opens folders the user picked
+        #else
+        let defaults = ProjectScanner.defaultRoots()
+        #endif
+        return projectRootPaths.isEmpty
+            ? defaults
+            : projectRootPaths.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+    }
+
+    var refreshInterval: TimeInterval {
+        max(Self.minimumIntervalSeconds, refreshIntervalMinutes * 60)
     }
 
     // MARK: - Persistence
@@ -68,32 +68,46 @@ struct AppSettings: Equatable {
         static let projectRoots = "settings.projectRootPaths"
         static let refreshMinutes = "settings.refreshIntervalMinutes"
         static let launchAtLogin = "settings.launchAtLogin"
-        static let showTokens = "settings.showTokensInMenuBar"
-        static let showPercent = "settings.showPercentInMenuBar"
+        static let menuBarReadout = "settings.menuBarReadout"
+        static let menuBarHiddenProviders = "settings.menuBarHiddenProviders"
+        static let popoverLimits = "settings.popoverLimits"
+        static let extraSections = "settings.extraDashboardSections"
+        /// Set once `highest` has been read as the old default; see `MenuBarReadout.restored`.
+        static let ringIsDefault = "migration.menuBarRing.v1"
         static let notifications = "settings.notificationsEnabled"
         static let dailyBudgetTokens = "settings.dailyBudgetTokens"
         static let appearance = "settings.appearance"
+        static let providerVisibility = "settings.providerVisibility"
         static let showSampleData = DemoData.defaultsKey   // shared with the demo gate
     }
 
-    /// Keys retired by the 1.3.0 estimated-dollar removal — read once by the
-    /// migration below, then deleted from disk.
+    /// Keys retired by earlier versions — migrated once on load.
     private enum LegacyKeys {
         static let showCost = "settings.showCostInMenuBar"
         static let showApiValue = "settings.showApiValue"
         static let dailyBudgetUSD = "settings.dailyBudgetUSD"
+        static let showTokens = "settings.showTokensInMenuBar"
+        static let showPercent = "settings.showPercentInMenuBar"
     }
 
-    /// One-time 1.3.0 migration: the estimated-dollar UI is gone. Users who
-    /// showed today's $ in the menu bar keep a figure there (now tokens); the
-    /// USD budget is removed rather than converted — a $→token conversion isn't
-    /// meaningful, so the token budget starts Off.
     private static func migrateLegacyKeys(defaults: UserDefaults) {
-        if defaults.object(forKey: LegacyKeys.showCost) != nil,
-           defaults.object(forKey: Keys.showTokens) == nil {
-            defaults.set(defaults.bool(forKey: LegacyKeys.showCost), forKey: Keys.showTokens)
+        if defaults.object(forKey: Keys.menuBarReadout) == nil {
+            if defaults.object(forKey: LegacyKeys.showPercent) != nil || defaults.object(forKey: LegacyKeys.showTokens) != nil {
+                let showPct = defaults.object(forKey: LegacyKeys.showPercent) == nil ? true : defaults.bool(forKey: LegacyKeys.showPercent)
+                let showTok = defaults.bool(forKey: LegacyKeys.showTokens)
+                let migrated: MenuBarReadout
+                #if APPSTORE
+                migrated = showTok ? .tokens : .iconOnly
+                #else
+                if showPct { migrated = .highest }
+                else if showTok { migrated = .tokens }
+                else { migrated = .iconOnly }
+                #endif
+                defaults.set(migrated.rawValue, forKey: Keys.menuBarReadout)
+            }
         }
-        for key in [LegacyKeys.showCost, LegacyKeys.showApiValue, LegacyKeys.dailyBudgetUSD] {
+        for key in [LegacyKeys.showCost, LegacyKeys.showApiValue, LegacyKeys.dailyBudgetUSD,
+                    LegacyKeys.showTokens, LegacyKeys.showPercent] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -108,13 +122,21 @@ struct AppSettings: Equatable {
             settings.refreshIntervalMinutes = defaults.double(forKey: Keys.refreshMinutes)
         }
         settings.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
-        // Only override build-specific / true defaults when the user has explicitly
-        // set the key — otherwise a missing key would silently read `false`.
-        if defaults.object(forKey: Keys.showTokens) != nil {
-            settings.showTokensInMenuBar = defaults.bool(forKey: Keys.showTokens)
+        if let hidden = defaults.stringArray(forKey: Keys.menuBarHiddenProviders) {
+            settings.menuBarHiddenProviders = Set(hidden.compactMap(AIProvider.init))
         }
-        if defaults.object(forKey: Keys.showPercent) != nil {
-            settings.showPercentInMenuBar = defaults.bool(forKey: Keys.showPercent)
+        if let raw = defaults.string(forKey: Keys.menuBarReadout), let (mode, only) = MenuBarReadout.restored(from: raw, ringIsDefault: defaults.bool(forKey: Keys.ringIsDefault)) {
+            settings.menuBarReadout = mode
+            if let only { settings.menuBarHiddenProviders = Set(AIProvider.allCases).subtracting([only]) }
+        }
+        if !defaults.bool(forKey: Keys.ringIsDefault) {
+            defaults.set(settings.menuBarReadout.rawValue, forKey: Keys.menuBarReadout)
+            defaults.set(settings.menuBarHiddenProviders.map(\.rawValue).sorted(), forKey: Keys.menuBarHiddenProviders)
+            defaults.set(true, forKey: Keys.ringIsDefault)
+        }
+        settings.popoverLimits = defaults.stringArray(forKey: Keys.popoverLimits).map(Set.init)
+        if let extra = defaults.stringArray(forKey: Keys.extraSections) {
+            settings.extraSections = Set(extra.compactMap(DashboardSection.init))
         }
         if defaults.object(forKey: Keys.notifications) != nil {
             settings.notificationsEnabled = defaults.bool(forKey: Keys.notifications)
@@ -126,6 +148,9 @@ struct AppSettings: Equatable {
             settings.appearance = a
         }
         settings.showSampleData = defaults.bool(forKey: Keys.showSampleData)
+        for (raw, shown) in defaults.dictionary(forKey: Keys.providerVisibility) as? [String: Bool] ?? [:] {
+            if let provider = AIProvider(rawValue: raw) { settings.providerVisibility[provider] = shown }
+        }
         return settings
     }
 
@@ -133,11 +158,15 @@ struct AppSettings: Equatable {
         defaults.set(projectRootPaths, forKey: Keys.projectRoots)
         defaults.set(refreshIntervalMinutes, forKey: Keys.refreshMinutes)
         defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
-        defaults.set(showTokensInMenuBar, forKey: Keys.showTokens)
-        defaults.set(showPercentInMenuBar, forKey: Keys.showPercent)
+        defaults.set(menuBarReadout.rawValue, forKey: Keys.menuBarReadout)
+        defaults.set(menuBarHiddenProviders.map(\.rawValue).sorted(), forKey: Keys.menuBarHiddenProviders)
+        defaults.set(popoverLimits?.sorted(), forKey: Keys.popoverLimits)   // nil removes it
+        defaults.set(extraSections.map(\.rawValue).sorted(), forKey: Keys.extraSections)
         defaults.set(notificationsEnabled, forKey: Keys.notifications)
         defaults.set(dailyBudgetTokens, forKey: Keys.dailyBudgetTokens)
         defaults.set(appearance.rawValue, forKey: Keys.appearance)
         defaults.set(showSampleData, forKey: Keys.showSampleData)
+        defaults.set(Dictionary(uniqueKeysWithValues: providerVisibility.map { ($0.key.rawValue, $0.value) }),
+                     forKey: Keys.providerVisibility)
     }
 }

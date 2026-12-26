@@ -5,6 +5,7 @@ Package.resolved
 
 # Assembled app bundle (build artifact)
 UsageMeter.app/
+UsageMeter Dev.app/
 
 # macOS
 .DS_Store
@@ -20,11 +21,7 @@ usage-meter-prompt.md
 DerivedData/
 
 # Release artifacts
-UsageMeter-macOS.zip
 *.zip
 
 # Xcode build output
 build/
-
-# stray release/screenshot artifacts
-pricing_page.png

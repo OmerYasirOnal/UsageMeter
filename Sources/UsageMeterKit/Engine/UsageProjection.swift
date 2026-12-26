@@ -27,13 +27,10 @@ public struct UsageProjection: Equatable, Sendable {
     public let status: Status
     /// Percent consumed per hour at the smoothed rate (nil when gathering/not rising).
     public let ratePerHour: Double?
-    /// The % you'd reach by the reset time at this pace (nil if unknown).
-    public let projectedPercentAtReset: Double?
 
-    public init(status: Status, ratePerHour: Double?, projectedPercentAtReset: Double?) {
+    public init(status: Status, ratePerHour: Double?) {
         self.status = status
         self.ratePerHour = ratePerHour
-        self.projectedPercentAtReset = projectedPercentAtReset
     }
 
     /// Seconds until 100% at this pace, if we have a rising rate.
@@ -42,12 +39,6 @@ public struct UsageProjection: Equatable, Sendable {
         case .resetsFirst(let t), .exhausts(let t, _): return t
         case .gathering, .notRising: return nil
         }
-    }
-
-    /// True when on track to hit the limit before the window resets.
-    public var willExhaustBeforeReset: Bool {
-        if case .exhausts = status { return true }
-        return false
     }
 
     public static func compute(
@@ -60,31 +51,30 @@ public struct UsageProjection: Equatable, Sendable {
         minPercent: Double = 5
     ) -> UsageProjection {
         guard let startPercent, let startDate, let resetsAt else {
-            return UsageProjection(status: .gathering, ratePerHour: nil, projectedPercentAtReset: nil)
+            return UsageProjection(status: .gathering, ratePerHour: nil)
         }
         let elapsed = now.timeIntervalSince(startDate)
         let consumed = percent - startPercent
         let secondsToReset = resetsAt.timeIntervalSince(now)
 
         guard elapsed >= minObservation, percent >= minPercent, secondsToReset > 0 else {
-            return UsageProjection(status: .gathering, ratePerHour: nil, projectedPercentAtReset: nil)
+            return UsageProjection(status: .gathering, ratePerHour: nil)
         }
         guard consumed > 0, elapsed > 0, percent < 100 else {
-            return UsageProjection(status: .notRising, ratePerHour: 0, projectedPercentAtReset: percent)
+            return UsageProjection(status: .notRising, ratePerHour: 0)
         }
 
         let ratePerSec = consumed / elapsed
         let ratePerHour = ratePerSec * 3600
         let timeToLimit = (100 - percent) / ratePerSec
-        let projectedAtReset = min(999, percent + ratePerSec * secondsToReset)
 
         if timeToLimit < secondsToReset {
             return UsageProjection(
                 status: .exhausts(timeToLimit: timeToLimit, marginBeforeReset: secondsToReset - timeToLimit),
-                ratePerHour: ratePerHour, projectedPercentAtReset: projectedAtReset)
+                ratePerHour: ratePerHour)
         }
         return UsageProjection(
             status: .resetsFirst(timeToLimit: timeToLimit),
-            ratePerHour: ratePerHour, projectedPercentAtReset: projectedAtReset)
+            ratePerHour: ratePerHour)
     }
 }

@@ -26,17 +26,15 @@ struct WelcomeView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
-    @State private var folderGranted = ClaudeFolderAccess.isGranted
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Image(nsImage: MenuBarGaugeRenderer.render(
-                    fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 30))
+                Image(nsImage: welcomeIcon)
                     .renderingMode(.original)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Welcome to UsageMeter").font(.title2.bold())
-                    Text("Keep an eye on your Claude usage — privately, on this Mac.")
+                    Text("See where your AI tokens go, privately on this Mac.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -45,7 +43,7 @@ struct WelcomeView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "menubar.arrow.up.rectangle")
                     .font(.title3).foregroundStyle(Theme.accent)
-                Text("UsageMeter lives in your menu bar — look for the small gauge near the clock. Click it anytime for today's usage.")
+                Text("UsageMeter lives in your menu bar: look for a small round gauge near the clock. Click there anytime for your limits and today's tokens.")
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -64,45 +62,43 @@ struct WelcomeView: View {
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .tint(Theme.accent)
-        .managesActivationPolicy()
+        .comesToFront()
     }
 
-    /// Per-build primary CTA: the store build needs the ~/.claude grant to show
-    /// anything at all; the full build works immediately and only offers the
-    /// optional claude.ai sign-in for live limit %.
+    private var welcomeIcon: NSImage {
+        MenuBarGaugeRenderer.render(fraction: 0.65, level: .normal, fillColor: NSColor(Theme.data), pointSize: 30)
+    }
+
+    /// The one setup step that matters: folder access in the store build, the
+    /// status line connection (optional) in the direct one.
     @ViewBuilder
     private var primaryStep: some View {
         #if APPSTORE
         VStack(alignment: .leading, spacing: 8) {
-            if folderGranted {
-                Label("Folder access granted — you're all set.", systemImage: "checkmark.seal.fill")
+            ForEach(AppModel.supportedProviders.filter { !model.ungrantedProviders.contains($0) }) { provider in
+                Label("\(provider == .claude ? "Claude Code" : "Codex") is connected", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(Theme.ok)
-            } else {
-                Button {
-                    Task {
-                        await model.grantClaudeFolderAccess()
-                        folderGranted = ClaudeFolderAccess.isGranted
-                    }
-                } label: {
-                    Label("Grant access to ~/.claude…", systemImage: "folder.badge.plus")
-                }
-                .buttonStyle(.borderedProminent)
             }
-            Text("One-time permission so UsageMeter can read Claude Code's session logs — token counts only, never your messages.")
+            GrantButtons()
+            Text("Choose the tools you use. macOS asks once per folder, and UsageMeter reads token counts from the session logs, never your messages.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         #else
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Your Claude Code usage appears automatically — nothing to set up.")
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Token usage from Claude Code and Codex appears automatically.")
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Sign in to claude.ai (optional)") {
-                openWindow(id: AppWindowID.accountLogin)
-                NSApp.activate(ignoringOtherApps: true)
+            if case .live = model.state(of: .claude) {
+                Label("Claude limits are coming in", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
+            } else {
+                if model.tools.bridge == .installed {
+                    Label("Claude Code is connected", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
+                }
+                ProviderSetupView(provider: .claude)
             }
-            Text("Signing in adds your live session & weekly limit % — the app stays fully usable without it.")
+            ProviderNoticeView()
+            Text("You can change what is shown in Settings › Accounts.")
                 .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         #endif
     }

@@ -3,10 +3,12 @@ import UsageMeterKit
 
 /// Presentation helpers (pure functions, no state).
 enum Formatting {
-    /// Compact token count: 1.2M, 34.5K, 920.
+    /// Compact token count: 17.9B, 1.2M, 34.5K, 920.
     static func tokens(_ count: Int) -> String {
         let n = Double(count)
         switch count {
+        case 1_000_000_000...:
+            return String(format: "%.1fB", n / 1_000_000_000)
         case 1_000_000...:
             return String(format: "%.1fM", n / 1_000_000)
         case 1_000...:
@@ -25,6 +27,7 @@ enum Formatting {
         }
         let n = Double(count)
         switch count {
+        case 1_000_000_000...: return trim(n / 1_000_000_000, "B")
         case 1_000_000...: return trim(n / 1_000_000, "M")
         case 1_000...: return trim(n / 1_000, "K")
         default: return "\(count)"
@@ -35,15 +38,6 @@ enum Formatting {
     /// exact-to-the-tenth wouldn't change the takeaway).
     static func percent(_ value: Double) -> String {
         "\(Int(value.rounded()))%"
-    }
-
-    /// Real money in the account's currency (e.g. "$0.00", "€3.20").
-    static func money(_ amount: Double, currency: String) -> String {
-        let f = NumberFormatter()
-        f.numberStyle = .currency
-        f.currencyCode = currency
-        f.locale = .current
-        return f.string(from: amount as NSNumber) ?? String(format: "%.2f %@", amount, currency)
     }
 
     /// "just now", "3m ago", "2h ago". Callers handle the no-stamp-yet case

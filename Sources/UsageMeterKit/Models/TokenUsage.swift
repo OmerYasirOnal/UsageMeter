@@ -10,11 +10,6 @@ public struct TokenUsage: Codable, Sendable, Equatable, Hashable {
     /// Context written to the prompt cache — ALL TTLs
     /// (`cache_creation_input_tokens`, or the sum of the `cache_creation` split).
     public var cacheCreationTokens: Int
-    /// The 1-hour-TTL portion of `cacheCreationTokens`
-    /// (`cache_creation.ephemeral_1h_input_tokens`). Billed at 2x the input rate
-    /// vs 1.25x for the 5-minute tier — see `CostCalculator`. Always
-    /// <= `cacheCreationTokens`; NOT counted again in `totalTokens`.
-    public var cacheCreation1hTokens: Int
     /// Context served from the prompt cache (`cache_read_input_tokens`).
     public var cacheReadTokens: Int
     /// Response tokens.
@@ -23,13 +18,11 @@ public struct TokenUsage: Codable, Sendable, Equatable, Hashable {
     public init(
         inputTokens: Int = 0,
         cacheCreationTokens: Int = 0,
-        cacheCreation1hTokens: Int = 0,
         cacheReadTokens: Int = 0,
         outputTokens: Int = 0
     ) {
         self.inputTokens = inputTokens
         self.cacheCreationTokens = cacheCreationTokens
-        self.cacheCreation1hTokens = cacheCreation1hTokens
         self.cacheReadTokens = cacheReadTokens
         self.outputTokens = outputTokens
     }
@@ -37,19 +30,22 @@ public struct TokenUsage: Codable, Sendable, Equatable, Hashable {
     public static let zero = TokenUsage()
 
     /// Every token counted in this record, regardless of bucket.
-    /// (`cacheCreation1hTokens` is a sub-bucket of `cacheCreationTokens`,
-    /// so it is deliberately not added here.)
     public var totalTokens: Int {
-        inputTokens + cacheCreationTokens + cacheReadTokens + outputTokens
+        Self.sum(Self.sum(inputTokens, cacheCreationTokens), Self.sum(cacheReadTokens, outputTokens))
+    }
+
+    /// Stops at the largest value: a damaged cache must not crash every launch.
+    private static func sum(_ a: Int, _ b: Int) -> Int {
+        let (result, overflow) = a.addingReportingOverflow(b)
+        return overflow ? (a < 0 ? .min : .max) : result
     }
 
     public static func + (lhs: TokenUsage, rhs: TokenUsage) -> TokenUsage {
         TokenUsage(
-            inputTokens: lhs.inputTokens + rhs.inputTokens,
-            cacheCreationTokens: lhs.cacheCreationTokens + rhs.cacheCreationTokens,
-            cacheCreation1hTokens: lhs.cacheCreation1hTokens + rhs.cacheCreation1hTokens,
-            cacheReadTokens: lhs.cacheReadTokens + rhs.cacheReadTokens,
-            outputTokens: lhs.outputTokens + rhs.outputTokens
+            inputTokens: sum(lhs.inputTokens, rhs.inputTokens),
+            cacheCreationTokens: sum(lhs.cacheCreationTokens, rhs.cacheCreationTokens),
+            cacheReadTokens: sum(lhs.cacheReadTokens, rhs.cacheReadTokens),
+            outputTokens: sum(lhs.outputTokens, rhs.outputTokens)
         )
     }
 

@@ -1,46 +1,52 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="UsageMeter app icon — a terracotta gauge">
+  <img src="docs/icon.png" width="128" height="128" alt="UsageMeter app icon">
 </p>
 
 <h1 align="center">UsageMeter</h1>
 
-A small, fast, **native macOS menu-bar app** that means you never hit Claude
-limits unexpectedly — free and private, no subscription, no telemetry.
+A free, open-source **macOS menu-bar app** that shows your **Claude Code and Codex token
+usage** by day, project and model, and how close you are to your limits. It reads the logs
+already on your Mac and never keeps your messages.
 
-It tracks three independent things:
+[Website](https://omeryasironal.github.io/UsageMeter/) ·
+[Türkçe](README.tr.md) ·
+[Download](https://github.com/OmerYasirOnal/UsageMeter/releases/latest) ·
+[Mac App Store](https://apps.apple.com/app/id6786227263) ·
+[Support](https://omeryasironal.github.io/UsageMeter/support.html)
 
-- **Account (claude.ai)** — your real **session %**, **weekly %**, **weekly Opus %**,
-  reset times, and **real pay-as-you-go spend**, straight from your own claude.ai
-  account (after you log in).
-- **Claude Code** — tokens, "API value", and per-model / per-project breakdowns read
-  from local Claude Code logs. **No login, no network.**
-- **Service status** — a live "Claude is up / degraded / down" badge from Anthropic's
-  public status page.
+| | Limits | Token history |
+|---|---|---|
+| **Claude** | 5-hour and weekly, from Claude Code | Claude Code logs |
+| **ChatGPT** | 5-hour and weekly, from Codex | Codex logs |
+| **AGY** | 5-hour and weekly, from the `agy` command | none available |
 
-> **Privacy is a hard rule.** UsageMeter reads only **token counts, model names, and
-> timestamps** from your local logs — **never your messages**. For your account it
-> reads only **usage percentages, reset times, and your own spend** — never
-> conversation content. Everything stays on your Mac; nothing is sent anywhere.
+The popover also tells you when Claude's public status page reports a problem. Claude is
+listed by default, ChatGPT and AGY appear when they are found on your Mac, and you can
+switch each one on or off.
+
+> **Privacy is a hard rule.** UsageMeter keeps only **token counts, model names,
+> project folder paths, timestamps, message IDs and limit numbers**, never your messages.
+> Your usage data stays on your Mac.
 
 ---
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="780" alt="UsageMeter dashboard — live session and weekly limits, usage-history chart with a day-end projection and 7-day trend line, forecast and insight cards, and a weekly-rhythm chart">
+  <img src="docs/screenshots/dashboard.png" width="780" alt="UsageMeter dashboard with sample data: tokens per day by project">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter menu-bar popover — session hero with a reset countdown, weekly limit, and today's Claude Code tokens">
+  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter popover with sample data">
 </p>
 
 ---
 
 ## Download
 
-**[⬇️ Download the latest release](https://github.com/OmerYasirOnal/UsageMeter/releases/latest)** —
+**[Download the latest release](https://github.com/OmerYasirOnal/UsageMeter/releases/latest)**:
 grab `UsageMeter-macOS.zip`, unzip, and drag **UsageMeter.app** into your Applications folder.
-Look for the gauge icon in the menu bar.
+Look for a small round gauge in the menu bar.
 
 Or with **Homebrew**:
 
@@ -48,11 +54,10 @@ Or with **Homebrew**:
 brew install --cask omeryasironal/tap/usagemeter
 ```
 
-> The download is **signed with a Developer ID and notarized by Apple** (hardened
-> runtime, stapled ticket), so it opens with a normal double-click — no Gatekeeper
-> warning and no `xattr` workaround. Also on the
-> [Mac App Store](https://apps.apple.com/app/id6786227263) (local-only build:
-> Claude Code stats + service status, no claude.ai login).
+> The download is **signed with a Developer ID and notarized by Apple**, so it opens
+> with a normal double-click. There is also a
+> [Mac App Store](https://apps.apple.com/app/id6786227263) build with fewer features,
+> see [Which build?](#which-build).
 
 Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 [Build, run & install](#build-run--install).
@@ -61,72 +66,75 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 
 ## Features
 
-- 🎛 **Menu-bar popover** — a session hero with a big reset countdown, weekly / Opus %,
-  real spend, today's Claude Code tokens + API value, and a status dot. Optionally
-  shows the session % or today's API value right in the menu bar.
-- 📈 **Forecasts** — "at this pace you hit the limit in ~2h" burn projections, and a
-  day-end forecast learned from *your own* daily rhythm ("on pace for ~420M tokens /
-  ≈ $560 today").
-- 📊 **Dashboard** — usage-history chart with hover tooltips and a 7-day trend line
-  (7D / 30D / 90D / All), Insights cards incl. week-over-week change, a weekly-rhythm
-  chart, a 12-month GitHub-style activity heatmap with month labels, by-model /
-  by-project breakdowns. Export to **CSV** or a shareable **PNG**.
-- 👥 **Team snapshots (serverless)** — each member exports a **stats-only**
-  `.umteam` file; drop them on the dashboard's Team card to see the whole team
-  (tokens, API value, 7-day Δ). No server, no accounts — nothing is transmitted.
-- 🔔 **Smart notifications** — at 50 % / 75 % / 90 %, a smoothed burn-rate alert
-  ("on track to hit your limit before it resets"), and a daily API-value budget.
-- ✨ **Email-first login** — type your claude.ai email once; UsageMeter prefills and
-  submits the sign-in form for you and shows the page only at the verification-code
-  step, so you just paste the code. A native curtain fetches your numbers and closes
-  the window in under a second, and the session self-renews so you stay logged in.
-  (Google / SSO users can pick the full claude.ai sign-in page.)
-- 🌗 **Appearance** — System / Light / Dark applied everywhere (popover included),
-  launch-at-login, tabbed Settings, and a built-in update check for this download.
-- 🔒 **Local-first & private** — three decoupled sources; the app stays fully useful
-  even when you never log in (Claude Code + status still work).
+- **Menu bar**: a small gauge that fills to your fullest limit. From 75% it turns amber with a
+  triangle inside, from 90% red with an exclamation mark. If you prefer text, choose
+  the highest limit or every provider by name in Settings (the gauge then joins only from
+  75%), or today's tokens beside the gauge.
+- **Popover**: what is left of the limit closest to full, 5-hour or weekly, on a large gauge
+  with its reset time, the other limits you choose in Settings as cards, a warning when your pace would reach a
+  limit before it resets, the tokens this Mac has spent in the current 5-hour and weekly
+  windows, and today's tokens.
+- **Daily log**: tokens per day, split by project or exact model. Click a day, project or
+  model to see what it was spent on.
+- **Live**: which projects and models are using tokens right now, and how fast.
+- **More, when you want it**: Heatmap, Compare, MCP & Skills and Team are off at first;
+  switch them on under *More* in the sidebar or in Settings.
+- **Heatmap and compare**: your top 20 projects or models by day (by week over longer
+  periods), this period against the one before, and two projects or two models side by side.
+- **Insights**: what fills a limit, what changed, long contexts, unusual days, and what to
+  try next. They are computed on your Mac, without a model call.
+- **Notifications** at 75% and 90%, on a pace that is too fast, and on a daily budget of
+  Claude Code tokens you set.
+- **Export** to CSV or PNG, and with *Team* on, stats-only `.umteam` files a team lead can
+  combine without a server.
 
-## How it compares
+## Connecting your accounts
 
-`ccusage` and Claude Code's built-in `/usage` are both great — they solve
-different halves of the problem. UsageMeter is the only one that lives in your
-menu bar and shows *both* your local Claude Code cost **and** your real account
-session / weekly limits, with history and forecasts.
+There is nothing to connect if you already use the tools: UsageMeter asks `claude`,
+`codex` and `agy` for your limits, whether you work in a terminal, an editor or a
+desktop app. If there are no limits to show because you are signed out, the app offers
+that tool's own browser sign-in.
 
-| | **UsageMeter** | `ccusage` | `/usage` (built-in) |
-|---|:---:|:---:|:---:|
-| Always-visible native macOS menu bar | ✅ | ❌ (CLI) | ❌ (in-terminal) |
-| Real account **session / weekly %** | ✅ | ❌ | ✅ |
-| Claude Code **tokens & cost** (local logs) | ✅ | ✅ | ❌ |
-| Usage **history, charts, heatmap** | ✅ | daily/monthly tables | ❌ |
-| **Burn-rate forecasts** & notifications | ✅ | ❌ | ❌ |
-| No Node / nothing to install | ✅ native app | ❌ needs Node | ✅ |
-| Never reads message content | ✅ | ✅ | ✅ |
-| Open source | ✅ MIT | ✅ | built-in |
-| Price | Free | Free | Free |
+Claude limits need a paid plan and Claude Code 2.1.355 or later. With an older
+version, **Connect Claude Code** uses its
+[status line](https://code.claude.com/docs/en/statusline) instead: it adds a small
+command to `~/.claude/settings.json`, keeps the status line you have, and can be removed
+in Settings › Accounts.
 
-Think of it as **"ccusage, but native — plus your actual account limits."**
+## Which build?
+
+| | GitHub / Homebrew | Mac App Store |
+|---|:---:|:---:|
+| Claude Code and Codex token history | ✅ | ✅ after you grant folder access |
+| ChatGPT limits | ✅ | ✅ after you grant folder access |
+| Claude limits | ✅ | not fetched, shown only if a status line already saves them |
+| AGY limits, MCP and skills overview | ✅ | not possible in the sandbox |
+
+The Mac App Store version can be older than the latest GitHub release while a new one is
+in review. Changes per version are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Requirements
 
-- macOS 15 (Sequoia) or later (developed on macOS 26).
-- Swift 6 toolchain (Xcode 26 or the matching command-line tools).
+- To run: macOS 15 (Sequoia) or later.
+- To build: a Swift 6 toolchain (Xcode 26 or the matching command-line tools).
 
 No third-party dependencies.
 
 ## Build, run & install
 
 ```bash
-make test      # 217 headless tests — no network or real data needed
+make test      # headless tests, no network or real data needed
 make run       # build UsageMeter.app and launch it
+make dev       # "UsageMeter Dev.app", which runs next to your installed release
 make app       # just build ./UsageMeter.app
 make install   # build and copy to /Applications
 make xcodeproj # generate the Xcode app target for App Store archiving (needs XcodeGen)
+make screenshots # redraw every picture from the app's views with sample data (needs cwebp)
 ```
 
 You can also open the package in Xcode: **File ▸ Open… ▸ `Package.swift`**.
 
-When running, look for the **gauge icon** in the menu bar; click it for the popover.
+When running, look for a **small round gauge** in the menu bar; click it for the popover.
 
 > **Why SwiftPM instead of an `.xcodeproj`?** Zero external tooling, the engine is
 > testable headlessly with `swift test`, and the build is reproducible from the
@@ -134,97 +142,68 @@ When running, look for the **gauge icon** in the menu bar; click it for the popo
 > `Info.plist` / `LSUIElement`) so launch-at-login and menu-bar behavior work like a
 > normal app.
 
-## How the account source works (and a Terms-of-Service note)
-
-There is **no official public API** for the claude.ai consumer subscription
-session / weekly %. The Usage page itself uses claude.ai's internal endpoint, so
-any app showing these numbers reads that same endpoint with your own logged-in
-session. UsageMeter does this transparently:
-
-- **Login** in a `WKWebView` (we never see your password). Your session is stored in
-  an isolated, app-private data store; **Log out** wipes it.
-- **Empirical discovery** — a hook in the login window observes only **usage-shaped,
-  first-party** API responses to learn the endpoint; it never touches conversation
-  or account traffic.
-- **Headless refresh** — the discovered endpoint is replayed with your cookies
-  (scoped to that host) and decoded; it's isolated behind the `AccountUsageClient`
-  protocol so breakage is contained and the app degrades to local-only mode.
-
-⚠️ Automating authenticated access to claude.ai is a **Terms-of-Service grey area** —
-review Anthropic's current Usage Policy / Terms before relying on it. Logging in is
-entirely optional; the app is useful without it.
-
 ## Privacy
 
-- **Source B (local logs):** only `type`, `isSidechain`, `requestId`/`uuid`,
-  `timestamp`, `message.model`, and `message.usage.*` are read. Never message content.
-- **Source A (account):** only usage percentages, reset times, and your own spend.
-- Local caches live in `~/Library/Application Support/UsageMeter/` and never leave
-  your machine. "Log out" wipes the account session and discovery files.
+UsageMeter connects to the network only for:
 
-Full policy: [`PRIVACY.md`](PRIVACY.md) · [omeryasironal.github.io/UsageMeter/privacy.html](https://omeryasironal.github.io/UsageMeter/privacy.html)
+- `status.claude.com`: the public status page.
+- `api.github.com`: a once-a-day check for a new version (not in the App Store build).
 
-## "API value" vs real spend
-
-On a flat subscription, the dollar figure for Claude Code tokens isn't money you
-spent — it's what those tokens **would** cost on the pay-as-you-go API ("API value"
-= the value you get from your subscription). You can hide it in Settings. Your
-**actual** spend is read from claude.ai and shown separately as "Pay-as-you-go used".
+The `claude`, `codex` and `agy` tools make their own connections when UsageMeter asks
+them for your limits. UsageMeter never reads their sign-ins.
+Full policy: [`PRIVACY.md`](PRIVACY.md).
 
 ## FAQ
 
-**How do I see my Claude weekly limit?**
-Log in with your claude.ai email (Settings ▸ or the popover's Sign in). UsageMeter
-then shows your **session %**, **weekly %**, weekly **Opus %**, and the exact reset
-times — the same numbers as `claude.ai/settings/usage`, right in your menu bar.
+**How do I see Claude Code token usage per project?**
+Open the dashboard: Daily Log splits every day's tokens by project or by exact model.
+Claude Code's worktrees count toward their repository, and so do subfolders, except
+outside your home folder or inside folders macOS protects, such as Documents and Desktop.
 
-**How do I check my Claude Code token usage and cost?**
-That works with **no login and no network** — UsageMeter reads your local Claude
-Code logs (`~/.claude`) and shows today's tokens, an estimated API-rate value, and
-per-model / per-project breakdowns.
+**How do I see Codex token usage per day and model?**
+In the same view, or choose ChatGPT at the top to see Codex alone.
+
+**Does UsageMeter use any tokens itself?**
+No. It reads files on your Mac and asks the providers' own tools for your limits, which
+needs no model call.
 
 **Does UsageMeter read my conversations?**
-No. It reads only token counts, model names, and timestamps — never message or
-conversation content. That's a hard rule enforced in the parser and the on-disk
-cache, and it's why the App Store privacy label is "Data Not Collected."
+The log files contain them, so the app opens those files, but it picks out only
+token counts, model name, project folder, time, message IDs and limit numbers, never message
+text.
 
-**Do I have to log in?**
-Only if you want the account **session / weekly %**. Claude Code cost and the
-service-status badge work fully offline without any account.
+**Why is a number marked "as of 3h ago"?**
+Providers report limits while you use their tool. The number updates the next time
+you do.
 
-**Is my claude.ai login safe? What's stored?**
-UsageMeter never sees your password — you sign in on claude.ai's own page. Only
-your login **session cookie** is stored locally (in an isolated store), and
-**Log out wipes it**. Nothing is sent anywhere.
+**Why does Codex history look incomplete?**
+Codex compresses older sessions into a format macOS can't read by itself. The
+dashboard says how many are missing.
 
-**Is this official / affiliated with Anthropic?**
-No. UsageMeter is an independent open-source project, not affiliated with or
-endorsed by Anthropic. The account numbers come from claude.ai's own (unofficial,
-undocumented) usage endpoint — see the Terms-of-Service note above.
+**Why did my all-time total go down?**
+Claude Code deletes session files after 30 days by default (`cleanupPeriodDays`). UsageMeter counts what is on your Mac now.
 
-**What's "API value" vs real spend?**
-On a flat subscription, the dollar figure for Claude Code tokens isn't money you
-spent — it's what those tokens *would* cost on the pay-as-you-go API. Your real
-pay-as-you-go spend is read separately from claude.ai. See the section above.
+**Why doesn't it match `ccusage` exactly?**
+UsageMeter includes subagent work and counts each response once, even when it appears
+in several files.
 
-**Isn't this just ccusage?**
-ccusage is a great Node CLI for local Claude Code token/cost. UsageMeter is a
-native menu-bar app that adds your **real account limits**, history, forecasts, and
-notifications — with no Node to install. See [How it compares](#how-it-compares).
+**Is it affiliated with Anthropic, OpenAI, or Google?**
+No. It is an independent open-source project.
 
 ## Architecture
 
-Three decoupled sources behind protocols, orchestrated by a `DataEngine` actor. See
-[`CLAUDE.md`](CLAUDE.md) for the full architecture, the privacy rule, and the
-Source-A caveat. The engine (`UsageMeterKit`) is 100 % headless-testable.
+Independent sources behind protocols, run by a `DataEngine` actor: a failure in one
+never affects the others. The engine (`UsageMeterKit`) is tested without the app.
+[`CLAUDE.md`](CLAUDE.md) has the details.
 
 ## Contributing
 
-Contributions welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md). Please keep the
+Contributions are welcome, see [`CONTRIBUTING.md`](CONTRIBUTING.md). Please keep the
 **privacy hard rule** intact: never read or persist message content.
 
 ## License
 
 [MIT](LICENSE) © Omer Yasir Onal.
 
-*Not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic.*
+*Not affiliated with or endorsed by Anthropic, OpenAI, or Google. Their product names are
+trademarks of their owners.*

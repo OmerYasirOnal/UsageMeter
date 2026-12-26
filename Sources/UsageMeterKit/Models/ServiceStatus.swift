@@ -16,9 +16,6 @@ public enum StatusIndicator: String, Codable, Sendable, CaseIterable {
         }
         self = value
     }
-
-    /// Whether everything is nominal.
-    public var isOperational: Bool { self == .none }
 }
 
 /// One unresolved incident or scheduled maintenance, distilled for the badge UI.
@@ -58,10 +55,5 @@ public struct ServiceStatus: Codable, Sendable, Equatable {
         self.incidents = incidents
         self.scheduledMaintenances = scheduledMaintenances
         self.fetchedAt = fetchedAt
-    }
-
-    /// Whether there is anything noteworthy to surface to the user.
-    public var hasActiveIssues: Bool {
-        !indicator.isOperational || !incidents.isEmpty
     }
 }

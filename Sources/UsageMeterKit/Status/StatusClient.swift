@@ -77,24 +77,3 @@ public struct LiveStatusClient: StatusClient {
 public enum StatusClientError: Error, Sendable, Equatable {
     case badStatus(Int)
 }
-
-/// A static stand-in used in previews/tests.
-public struct StubStatusClient: StatusClient {
-    private let result: Result<ServiceStatus, StatusClientErrorBox>
-
-    public init(_ status: ServiceStatus) { self.result = .success(status) }
-    public init(error: Error) { self.result = .failure(StatusClientErrorBox(error)) }
-
-    public func fetch() async throws -> ServiceStatus {
-        switch result {
-        case .success(let status): return status
-        case .failure(let box): throw box.error
-        }
-    }
-}
-
-/// Allows wrapping an arbitrary error in a Sendable box for the stub.
-public struct StatusClientErrorBox: Error, @unchecked Sendable {
-    public let error: Error
-    public init(_ error: Error) { self.error = error }
-}

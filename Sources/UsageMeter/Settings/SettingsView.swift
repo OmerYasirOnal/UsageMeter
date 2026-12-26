@@ -2,6 +2,9 @@ import SwiftUI
 import AppKit
 import UserNotifications
 import UsageMeterKit
+#if !APPSTORE
+import UsageMeterDirect
+#endif
 
 /// Tabbed settings, standard macOS anatomy. Each tab is its own focused Form;
 /// the window (the `Settings` scene) hugs the active tab's content height.
@@ -12,21 +15,21 @@ struct SettingsView: View {
         TabView {
             GeneralSettingsTab()
                 .tabItem { Label("General", systemImage: "gearshape") }
+            PopoverSettingsTab()
+                .tabItem { Label("Popover", systemImage: "gauge.with.needle") }
             DataSettingsTab()
                 .tabItem { Label("Data", systemImage: "folder") }
             NotificationSettingsTab()
                 .tabItem { Label("Notifications", systemImage: "bell.badge") }
-            #if !APPSTORE
             AccountSettingsTab()
-                .tabItem { Label("Account", systemImage: "person.crop.circle") }
-            #endif
+                .tabItem { Label("Accounts", systemImage: "person.crop.circle") }
             AboutSettingsTab()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
         .tint(Theme.accent)
-        .managesActivationPolicy()
+        .comesToFront()
     }
 }
 
@@ -42,24 +45,43 @@ private struct GeneralSettingsTab: View {
                     ForEach(AppAppearance.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text("Applies everywhere — popover, dashboard, and this window.")
+                Text("Applies to the popover, dashboard, and this window.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Menu bar") {
-                // Account-dependent controls/copy are compiled out of the
-                // local-only App Store build — there is no login there.
-                #if !APPSTORE
-                Toggle("Show session % in the menu bar", isOn: $model.settings.showPercentInMenuBar)
-                #endif
-                Toggle("Show today's tokens in the menu bar", isOn: $model.settings.showTokensInMenuBar)
+                Picker("Show", selection: $model.settings.menuBarReadout) {
+                    ForEach(MenuBarReadout.allCases.filter {
+                        $0 == model.settings.menuBarReadout || !$0.showsLimits || !model.limitProviders.isEmpty
+                    }, id: \.self) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                if model.settings.menuBarReadout == .limits {
+                    ForEach(model.limitProviders) { provider in
+                        Toggle(provider.displayName, isOn: Binding(
+                            get: { !model.settings.menuBarHiddenProviders.contains(provider) },
+                            set: { if $0 { model.settings.menuBarHiddenProviders.remove(provider) } else { model.settings.menuBarHiddenProviders.insert(provider) } }
+                        ))
+                    }
+                }
+                Text(model.settings.menuBarReadout.showsLimits
+                     ? "Each number is that account's fullest limit, 5-hour or weekly. A colored gauge joins from 75%. If macOS hides the item because the menu bar is full, show fewer names."
+                     : "The gauge fills to your fullest limit. From 75% it turns amber with a triangle inside, from 90% red with an exclamation mark. With no limits it shows how much of the 5-hour window has passed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("More dashboard sections") {
+                ExtraSectionToggles()
             }
 
             Section {
                 Toggle("Launch at login", isOn: $model.settings.launchAtLogin)
                     .disabled(!LaunchAtLogin.isAvailable)
                 if !LaunchAtLogin.isAvailable {
-                    Text("Launch at login requires the bundled app (build with `make app`).")
+                    Text("Available in the installed app.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if LaunchAtLogin.requiresApproval {
@@ -85,21 +107,85 @@ private struct GeneralSettingsTab: View {
     }
 }
 
+// MARK: - Popover
+
+private struct PopoverSettingsTab: View {
+    @EnvironmentObject private var model: AppModel
+
+    private var usages: [ProviderUsage] {
+        model.limitProviders.compactMap { model.snapshot.limits(for: $0) }
+    }
+
+    var body: some View {
+        Form {
+            if usages.isEmpty {
+                Text("No limits yet. They can be chosen here once a provider reports them.").foregroundStyle(.secondary)
+            } else {
+                Section("Limits beside the closest one") {
+                    Toggle("Choose automatically", isOn: Binding(
+                        get: { model.settings.popoverLimits == nil },
+                        set: { model.settings.popoverLimits = $0 ? nil : LimitFocus.automaticChoice(usages) }
+                    ))
+                    if let chosen = model.settings.popoverLimits {
+                        ForEach(usages, id: \.provider) { usage in
+                            ForEach(usage.metrics) { item in
+                                Toggle("\(usage.provider.displayName) \(item.label)", isOn: Binding(
+                                    get: { chosen.contains(item.id) },
+                                    set: { model.settings.popoverLimits = $0 ? chosen.union([item.id]) : chosen.subtracting([item.id]) }
+                                ))
+                            }
+                        }
+                    }
+                    Text("The limit closest to full, 5-hour or weekly, is always on the large gauge. The others appear as cards under it. One over 75% that you leave out still shows as a warning.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
 // MARK: - Data (Source B folders + refresh)
 
 private struct DataSettingsTab: View {
     @EnvironmentObject private var model: AppModel
 
+    #if !APPSTORE
     /// Raw editor text — the user types freely; we normalize into settings only on
     /// commit (Apply / focus loss / folder pick), never per keystroke. This avoids
     /// the lossy round-trip that resets the insertion point and the per-keystroke
     /// engine rescans.
     @State private var rootsText = ""
     @FocusState private var rootsFocused: Bool
-    @State private var folderGranted = ClaudeFolderAccess.isGranted
+    #endif
 
     var body: some View {
         Form {
+            #if APPSTORE
+            Section("Folders UsageMeter can read") {
+                folderRow("Claude Code", path: ClaudeFolderAccess.grantedPathDisplay, granted: ClaudeFolderAccess.isGranted, provider: .claude)
+                folderRow("Codex", path: CodexFolderAccess.grantedPathDisplay, granted: CodexFolderAccess.isGranted, provider: .chatgpt)
+                ForEach(model.settings.projectRootPaths, id: \.self) { path in
+                    LabeledContent {
+                        Button("Remove") { removeFolder(path) }
+                    } label: {
+                        Text((path as NSString).lastPathComponent)
+                        Text(path).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                HStack {
+                    Text("More Claude Code logs, for example from Xcode's coding assistant.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Add Folder…") { chooseFolder() }
+                }
+                Text("Read-only. UsageMeter takes token counts, model names, project folders and limits from the logs, never your messages.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            #else
             Section("Claude Code logs") {
                 Text("Folders scanned for Claude Code session logs (one path per line). Leave empty to use the defaults (~/.claude/projects and the Xcode CodingAssistant path).")
                     .font(.caption)
@@ -123,58 +209,28 @@ private struct DataSettingsTab: View {
                     }
                     Spacer()
                 }
-
-                // Sandbox grant row — App Store build only. The direct-download
-                // build reads ~/.claude without a grant, so showing the button
-                // there just asks users to reason about distribution channels.
-                #if APPSTORE
-                HStack {
-                    if folderGranted {
-                        // Show WHICH folder is granted — a wrong pick used to hide
-                        // behind a bare "granted" label with no way out.
-                        Label(ClaudeFolderAccess.grantedPathDisplay ?? "Folder access granted",
-                              systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok).font(.caption)
-                        Button("Change…") {
-                            Task { await model.changeClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
-                        }
-                    } else {
-                        Button("Grant Access to ~/.claude…") {
-                            Task { await model.grantClaudeFolderAccess(); folderGranted = ClaudeFolderAccess.isGranted }
-                        }
-                    }
-                    Spacer()
-                }
-                Text("UsageMeter needs one-time permission to read your Claude folder (token counts only — never messages).")
-                    .font(.caption2).foregroundStyle(.secondary)
-                #endif
             }
+            #endif
 
             Section("Refresh") {
                 Stepper(value: $model.settings.refreshIntervalMinutes, in: 1...60, step: 1) {
                     Text("Every \(Int(model.settings.refreshIntervalMinutes)) min")
                 }
-                #if APPSTORE
-                Text("Claude's service status refreshes on its own schedule as well; the popover also refreshes when opened.")
+                Text("More often when a limit is close, less often when usage is low. The popover also refreshes when opened.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                #else
-                Text("Account usage and Claude's service status refresh on their own schedule as well; the popover also refreshes when opened.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
             }
         }
         .formStyle(.grouped)
+        #if !APPSTORE
         .onAppear {
             rootsText = model.settings.projectRootPaths.joined(separator: "\n")
-            // Returning to the tab must reflect a grant made elsewhere (popover
-            // CTA, welcome window) — the seed at init happens only once.
-            folderGranted = ClaudeFolderAccess.isGranted
         }
         .onDisappear { commitRoots() }   // leaving the tab commits, like focus loss
+        #endif
     }
 
+    #if !APPSTORE
     /// Normalize the raw editor text into the settings array (only if changed).
     private func commitRoots() {
         let parsed = rootsText
@@ -185,6 +241,7 @@ private struct DataSettingsTab: View {
             model.settings.projectRootPaths = parsed
         }
     }
+    #endif
 
     private func chooseFolder() {
         // Accessory (LSUIElement) apps aren't frontmost; activate so the panel
@@ -199,12 +256,46 @@ private struct DataSettingsTab: View {
             // access to these folders across relaunches — the panel's own grant
             // dies with the process.
             panel.urls.forEach { ClaudeFolderAccess.rememberExtraFolder($0) }
-            var lines = rootsText.isEmpty ? [] : rootsText.components(separatedBy: "\n")
+            #if APPSTORE
+            let known = Set(model.settings.projectRootPaths)
+            model.settings.projectRootPaths += panel.urls.map(\.path).filter { !known.contains($0) }
+            #else
+            // An empty list means "the defaults": spell them out so the new folder
+            // is added to them instead of replacing them.
+            var lines = rootsText.isEmpty
+                ? ProjectScanner.defaultRoots().map(\.path)
+                : rootsText.components(separatedBy: "\n")
             lines.append(contentsOf: panel.urls.map { $0.path })
             rootsText = lines.joined(separator: "\n")
             commitRoots()
+            #endif
         }
     }
+
+    #if APPSTORE
+    private func folderRow(_ name: String, path: String?, granted: Bool, provider: AIProvider) -> some View {
+        LabeledContent {
+            HStack {
+                Button(granted ? "Change…" : "Grant Access…") {
+                    Task { await model.grantAccess(to: provider) }   // the old grant stays until a new one works
+                }
+                if granted { Button("Remove") { Task { await model.revokeAccess(to: provider) } } }
+            }
+        } label: {
+            Text(name)
+            if granted {
+                Label(path ?? "Access granted", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.ok)
+            } else {
+                Text("No access yet")
+            }
+        }
+    }
+
+    private func removeFolder(_ path: String) {
+        ClaudeFolderAccess.forgetExtraFolder(URL(fileURLWithPath: path, isDirectory: true))
+        model.settings.projectRootPaths.removeAll { $0 == path }
+    }
+    #endif
 }
 
 // MARK: - Notifications
@@ -237,15 +328,9 @@ private struct NotificationSettingsTab: View {
                             .controlSize(.small)
                     }
                 }
-                #if APPSTORE
-                Text("Notifies you when today's Claude Code tokens cross your daily budget. (Requires notification permission.)")
+                Text("At 75% and 90% of each limit shown, when your pace would reach a limit before it resets, and when today's Claude Code tokens cross your daily budget.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                #else
-                Text("Notifies you at 75% and 90% of your session and weekly limits, when your current pace would hit a limit before it resets, and when today's Claude Code tokens cross your daily budget. (Account alerts require signing in; all alerts require notification permission.)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                #endif
             }
 
             Section("Daily budget") {
@@ -318,55 +403,94 @@ private struct NotificationSettingsTab: View {
     private var customMillions: Binding<Double> {
         Binding(
             get: { Double(model.settings.dailyBudgetTokens) / 1_000_000 },
-            set: { model.settings.dailyBudgetTokens = max(0, Int(($0 * 1_000_000).rounded())) }
+            set: { model.settings.dailyBudgetTokens = Int(min(max($0, 0), 1_000_000) * 1_000_000) }
         )
     }
 }
 
-// MARK: - Account (Source A) — compiled out of the local-only App Store build.
+// MARK: - Accounts
 
-#if !APPSTORE
 private struct AccountSettingsTab: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Form {
-            Section("claude.ai account") {
-                HStack {
-                    if model.accountAuth.isAuthenticated {
-                        Label("Signed in", systemImage: "checkmark.seal.fill")
-                            .foregroundStyle(Theme.ok)
-                        Spacer()
-                        Button("Sign Out") { Task { await model.logOut() } }
-                    } else {
-                        Label("Not signed in — local data only", systemImage: "lock.open")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Sign In…") {
-                            openWindow(id: AppWindowID.accountLogin)
-                            NSApp.activate(ignoringOtherApps: true)
+            if model.providerNotice != nil { Section { ProviderNoticeView() } }
+            ForEach(AppModel.supportedProviders) { provider in
+                Section {
+                    Toggle(isOn: visibility(of: provider)) {
+                        Label {
+                            Text("Show \(provider.displayName)")
+                        } icon: {
+                            Circle().fill(Theme.providerColor(provider)).frame(width: 9, height: 9)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.accent)
                     }
+                    if model.isVisible(provider) { details(provider) }
                 }
-                Text("Signing in reads your usage numbers from claude.ai through an unofficial interface — a grey area in Anthropic's Terms of Service. UsageMeter never sees your password — only session cookies are stored, and signing out wipes them. The app stays fully usable without signing in.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
     }
+
+    private func visibility(of provider: AIProvider) -> Binding<Bool> {
+        Binding(get: { model.isVisible(provider) },
+                set: { model.settings.providerVisibility[provider] = $0 })
+    }
+
+    @ViewBuilder
+    private func details(_ provider: AIProvider) -> some View {
+        if case .live(let usage) = model.state(of: provider) {
+            LabeledContent("Limits") {
+                HStack(spacing: 8) {
+                    ReadingAge(date: usage.fetchedAt)
+                    Label("Receiving", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.ok)
+                }
+            }
+        } else {
+            ProviderSetupView(provider: provider)
+        }
+        Text(source(of: provider))
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        #if !APPSTORE
+        if provider == .claude, model.tools.bridge == .installed {
+            Button("Remove from Claude Code's Status Line") { Task { await model.setClaudeConnected(false) } }
+        }
+        #endif
+    }
+
+    private func source(of provider: AIProvider) -> String {
+        switch provider {
+        case .claude:
+            #if APPSTORE
+            return "Tokens come from Claude Code's session logs on this Mac."
+            #else
+            return "Limits come from Claude Code itself and tokens from its session logs on this Mac. Your Claude sign-in is never read."
+            #endif
+        case .chatgpt:
+            #if APPSTORE
+            return "Limits and tokens come from Codex's session logs on this Mac, so they are as recent as your last Codex use."
+            #else
+            return "Limits come from Codex itself and tokens from its session logs on this Mac. Your ChatGPT sign-in is never read."
+            #endif
+        case .antigravity:
+            #if APPSTORE
+            return ""
+            #else
+            return "Limits come from the agy command (agy usage)."
+            #endif
+        }
+    }
 }
-#endif
 
 // MARK: - About
 
 private struct AboutSettingsTab: View {
     @EnvironmentObject private var model: AppModel
+    #if !APPSTORE
     @State private var checking = false
-    @State private var checkedOnce = false
+    @State private var outcome: UpdateChecker.Outcome?
+    #endif
 
     private var version: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -386,42 +510,45 @@ private struct AboutSettingsTab: View {
                 #if !APPSTORE
                 HStack {
                     if let update = model.availableUpdate {
-                        Link("Update available — v\(update.version)", destination: update.url)
+                        Link("Update available: v\(update.version)", destination: update.url)
                             .foregroundStyle(Theme.accent)
-                    } else if checkedOnce && !checking {
+                    } else if !checking, outcome == .upToDate {
                         Label("Up to date", systemImage: "checkmark.circle")
                             .foregroundStyle(Theme.ok).font(.callout)
+                    } else if !checking, outcome == .failed {
+                        Label("Couldn't check. Try again later.", systemImage: "wifi.exclamationmark")
+                            .foregroundStyle(.secondary).font(.callout)
                     }
                     Spacer()
                     Button(checking ? "Checking…" : "Check for Updates") {
                         checking = true
                         Task { @MainActor in
-                            await model.checkForUpdatesNow()
+                            outcome = await model.checkForUpdates()
                             checking = false
-                            checkedOnce = true
                         }
                     }
                     .disabled(checking)
                 }
-                Text("Checks the public GitHub releases page — one anonymous request, nothing about you is sent.")
+                Text("Checks the public GitHub releases page once a day. Nothing about you is sent.")
                     .font(.caption2).foregroundStyle(.secondary)
                 #endif
             }
             Section("Privacy") {
-                Label("Local logs: UsageMeter reads only token counts, model names, and timestamps — never message content.",
+                Label("From the logs on this Mac, UsageMeter takes token counts, model names, project folders, timestamps, message IDs and limits, never message content.",
                       systemImage: "lock.shield")
                     .font(.caption)
-                #if !APPSTORE
-                Label("claude.ai account: UsageMeter reads only your usage percentages and reset times — never conversation content. Only your sign-in session is stored locally, and signing out wipes it.",
-                      systemImage: "lock.shield")
-                    .font(.caption)
-                #endif
-                Text("Everything stays on this Mac.")
+                Text("Your usage data stays on this Mac. There is no analytics and no account.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Link("Privacy Policy", destination: AppLinks.privacy)
             }
             Section {
-                Text("UsageMeter is an independent tool, not affiliated with, endorsed by, or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic PBC.")
+                Link("Help and Support", destination: AppLinks.support)
+                Link("Source Code (MIT License)", destination: AppLinks.source)
+                if let copyright = Bundle.main.infoDictionary?["NSHumanReadableCopyright"] as? String {
+                    Text(copyright).font(.caption2).foregroundStyle(.secondary)
+                }
+                Text("UsageMeter is an independent tool, not affiliated with Anthropic, OpenAI, or Google.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

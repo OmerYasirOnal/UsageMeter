@@ -1,64 +1,70 @@
-# Privacy Policy — UsageMeter
+# UsageMeter Privacy Policy
 
-_Last updated: 2026-08-06_
+_Last updated: 2026-12-26 (version 1.4)_
 
-**Short version: UsageMeter does not collect, transmit, store on any server, or
-share any of your data. There is no analytics, no telemetry, no tracking, no
-third-party SDKs, and no account on our side. Everything stays on your Mac.**
+**UsageMeter has no server, no analytics, no tracking, and no third-party SDKs. The
+developer receives nothing about you. Your usage data stays on your Mac.**
 
-## What UsageMeter reads (locally, on your Mac only)
+## What UsageMeter reads on your Mac
 
-- **Claude Code logs (`~/.claude/projects`)** — only `type`, `isSidechain`,
-  `requestId`/`uuid`, `timestamp`, the model name, and the token-count fields of
-  `message.usage`. **It never reads or stores your messages / conversation content.**
-- **Your claude.ai account (only if you choose to log in)** — only your usage
-  percentages, reset times, and your own pay-as-you-go spend. **Never conversation
-  content.** UsageMeter never sees your password; only your claude.ai **session
-  cookie** is stored locally, and **Log out** wipes it.
-- **Service status** — Anthropic's public status page (`status.claude.com`). No
-  personal data is involved.
+- **Claude Code logs** (`~/.claude/projects`, and Xcode's Claude folder) and **Codex
+  logs** (`~/.codex/sessions` and `~/.codex/archived_sessions`): token counts, model names, timestamps, request and
+  message IDs, and the project folder. These files also contain your conversations; UsageMeter
+  **never keeps or shows message content**.
+- **Limits**: the percentages and reset times that Claude Code, Codex and AGY report
+  when UsageMeter asks their own command-line tools (or that they saved in local files).
+  UsageMeter never reads your sign-in to any of them.
+- **MCP servers and skills** (not in the App Store build): server names and the number
+  of skills, read from your Claude, Codex, and AGY settings when you open the dashboard.
 
-## Where your data lives
+## What UsageMeter changes
 
-Local caches are stored in `~/Library/Application Support/UsageMeter/` (or, in the
-sandboxed Mac App Store build, the app's private container). **None of it ever
-leaves your Mac.** Uninstalling the app or choosing **Log out** removes the relevant
-local data.
+Only if you click **Connect Claude Code** (offered when Claude Code can't be asked
+directly): it adds a command to the status line in
+`~/.claude/settings.json` that saves your limit percentages to a file in `~/.claude`.
+**Remove from Claude Code's Status Line** removes it and restores what you had.
+
+## Where data is stored
+
+Caches with the items above are in `~/Library/Application Support/UsageMeter/`, or in
+the app's own container for the App Store build. They include project folder paths,
+which may contain your user name. Team files you import are copied there too, with your teammates'
+names and token statistics. Delete that folder to remove them. Older versions
+stored a claude.ai sign-in; version 1.4 erases it the first time it runs.
+
+## Taking back access
+
+In the Mac App Store build, **Settings › Data › Remove** closes a folder and deletes what was
+read from it. Deleting the caches above removes what UsageMeter read from your logs. In the
+download from GitHub, your settings are in `~/Library/Preferences/com.omeryasir.usagemeter.plist`,
+and if you connected Claude Code, **Remove from Claude Code's Status Line** deletes the files it added to `~/.claude`.
+
+## Version 1.3 and earlier
+
+These versions could sign in to claude.ai in a window of their own and kept that session on your
+Mac to read your limits from Anthropic. Version 1.4 has no such sign-in.
 
 ## Network access
 
-UsageMeter makes network requests only to:
+- `status.claude.com`: the public status page.
+- `api.github.com`: a daily check for a new version. Not in the App Store build.
 
-- `status.claude.com` — the public service-status page;
-- `claude.ai` — **only if you log in**, and only to your own account, to read the
-  same usage numbers shown on `claude.ai/settings/usage`; and
-- `api.github.com` — **GitHub/Homebrew builds only**: a plain, unauthenticated
-  "latest release" check so the app can tell you an update exists. It carries no
-  account data or identifiers. The Mac App Store build makes no such request —
-  updates arrive through the App Store.
+The `claude`, `codex` and `agy` tools make their own connections to Anthropic, OpenAI
+and Google when UsageMeter asks them for your limits. Not in the App Store build.
 
-Nothing is ever sent to the developer or any third party.
+As with any connection, these sites see your IP address. The `agy`, `codex`, and
+browser sign-ins you start yourself are handled by those companies' own tools.
 
-## Account integration note
+## Files you export
 
-The claude.ai usage data comes from an **unofficial, undocumented** endpoint — the
-same one the Usage page uses, accessed with your own login. Logging in is entirely
-optional; the app is fully functional without it. See the project README for the
-Terms-of-Service note.
+CSV, PNG, and `.umteam` files are saved where you choose. A `.umteam` file contains
+your Mac user's full name and token statistics, so your team can tell files apart. UsageMeter sends
+them to no one.
 
-## Data sale, advertising, children
+## Contact
 
-UsageMeter does not sell or share data (there is none to sell), shows no ads, and is
-not directed at children. The "App Privacy" label on the Mac App Store is **"Data Not
-Collected."**
+Changes are posted on this page. Questions:
+[GitHub issues](https://github.com/OmerYasirOnal/UsageMeter/issues).
 
-## Changes & contact
-
-Material changes will be posted to this page. Questions or concerns:
-[github.com/OmerYasirOnal/UsageMeter/issues](https://github.com/OmerYasirOnal/UsageMeter/issues).
-
----
-
-*UsageMeter is an independent project, not affiliated with, endorsed by, or
-sponsored by Anthropic. "Claude" is a trademark of Anthropic PBC, used here only
-to describe what the app tracks.*
+*UsageMeter is an independent project, not affiliated with Anthropic, OpenAI, or
+Google.*

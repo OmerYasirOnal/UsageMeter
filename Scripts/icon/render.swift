@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // Pure CoreGraphics icon renderer — fully headless (no display / AppKit / SwiftUI).
 // Usage:
 //   swift render.swift single <concept> <out.png> <size>
-//   swift render.swift contact <out.png>     (3x2 grid of all concepts)
+//   swift render.swift contact <out.png>     (grid of all concepts, three to a row)
 
 let cs = CGColorSpace(name: CGColorSpace.sRGB)!
 
@@ -110,6 +110,31 @@ func drawIcon(_ ctx: CGContext, concept: String, frame f: CGRect) {
     ctx.addPath(sq); ctx.clip()   // keep glyph inside the squircle
     let cx = f.midX
     switch concept {
+
+    case "odak":
+        // The shipping icon: the popover's dial. A 270° arc filled to "partly
+        // consumed", a dot at its end and one in the middle. Tiny sizes get a
+        // thicker arc and lose the detail.
+        let px = CGFloat(gTargetPx)
+        let small = px <= 32
+        let gc = CGPoint(x: cx, y: f.midY - W * 0.025)
+        let R = W * 0.30
+        let lw = W * (small ? 0.13 : 0.105)
+        let v: CGFloat = 0.68
+        func stroke(upTo fraction: CGFloat, _ color: CGColor) {
+            ctx.setStrokeColor(color); ctx.setLineWidth(lw); ctx.setLineCap(.round)
+            ctx.addPath(arcPath(center: gc, radius: R, startDeg: 225, endDeg: 225 - 270 * fraction)); ctx.strokePath()
+        }
+        if px > 20 { stroke(upTo: 1, col(1, 1, 1, 0.28)) }
+        ctx.saveGState()
+        if px >= 256 { ctx.setShadow(offset: CGSize(width: 0, height: -W * 0.012), blur: W * 0.03, color: col(0, 0, 0, 0.22)) }
+        stroke(upTo: v, white)
+        ctx.restoreGState()
+        if px > 32 {
+            let a = deg(225 - 270 * v)
+            dot(ctx, CGPoint(x: gc.x + R * cos(a), y: gc.y + R * sin(a)), lw * 0.26, violetMid)
+        }
+        dot(ctx, gc, W * (small ? 0.085 : 0.062), white)
 
     case "gauge":
         // speedometer arc + ticks + needle, open at bottom
@@ -246,7 +271,7 @@ func writePNG(_ image: CGImage, _ path: String) {
     CGImageDestinationFinalize(dest)
 }
 
-let concepts = ["gauge", "gaugefill", "arcdots", "ring", "bars", "dial"]
+let concepts = ["odak", "gauge", "gaugefill", "arcdots", "ring", "bars", "dial"]
 let args = CommandLine.arguments
 let mode = args.count > 1 ? args[1] : "contact"
 
@@ -322,8 +347,8 @@ if mode == "single" {
     writePNG(ctx.makeImage()!, args.count > 2 ? args[2] : "strip.png")
     print("wrote strip: rows=\(concepts) cols=\(sizes)")
 } else {
-    // contact sheet: 3 columns x 2 rows, each cell 420px, icon 340 inset
-    let cols = 3, rows = 2, cell = 420
+    // contact sheet: 3 columns, each cell 420px, icon 340 inset
+    let cols = 3, rows = (concepts.count + 2) / 3, cell = 420
     let Wd = cols * cell, Hd = rows * cell
     let ctx = makeContext(max(Wd, Hd))
     // bg

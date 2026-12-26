@@ -7,17 +7,14 @@ import Foundation
 /// `@unchecked Sendable`: holds a configured `DateFormatter`, which Apple
 /// documents as thread-safe for formatting on macOS 10.9+. It is only ever read.
 public struct DailyAggregator: @unchecked Sendable {
-    private let calculator: CostCalculator
     private let calendar: Calendar
     private let dayFormatter: DateFormatter
 
     /// - Parameters:
-    ///   - calculator: cost engine.
     ///   - calendar: calendar used for "today" and per-day grouping. Defaults to
     ///     the current calendar (local time), which matches what a user means by
     ///     "today". Tests pin this for determinism.
-    public init(calculator: CostCalculator, calendar: Calendar = .current) {
-        self.calculator = calculator
+    public init(calendar: Calendar = .autoupdatingCurrent) {
         self.calendar = calendar
         let formatter = DateFormatter()
         formatter.calendar = calendar
@@ -31,116 +28,66 @@ public struct DailyAggregator: @unchecked Sendable {
     /// - Parameters:
     ///   - records: parsed records across all files (may contain cross-file dupes).
     ///   - now: reference "now" for the today bucket and the active block.
-    ///   - sessionCountByProject: optional file counts per project for the table.
     ///   - totalSessions: optional total session-file count.
     public func aggregate(
         records: [UsageRecord],
         now: Date,
-        sessionCountByProject: [String: Int] = [:],
         totalSessions: Int = 0
     ) -> ClaudeCodeStats {
-        // Global dedup, preferring the first occurrence of each id.
-        var seen = Set<String>()
-        var unique: [UsageRecord] = []
-        unique.reserveCapacity(records.count)
-        for record in records where seen.insert(record.id).inserted {
-            unique.append(record)
-        }
+        aggregate(unique: records.uniqued(), now: now, totalSessions: totalSessions)
+    }
+
+    /// For records that are known to hold each response once.
+    func aggregate(
+        unique: some Collection<UsageRecord>,
+        now: Date,
+        totalSessions: Int
+    ) -> ClaudeCodeStats {
 
         let todayString = dayFormatter.string(from: now)
 
         var total = TokenUsage.zero
         var today = TokenUsage.zero
-        var totalByFamily: [ModelFamily: TokenUsage] = [:]
-        var todayByFamily: [ModelFamily: TokenUsage] = [:]
-        var byModel: [ModelFamily: TokenUsage] = [:]
-        var byProject: [String: TokenUsage] = [:]
-        var byProjectFamily: [String: [ModelFamily: TokenUsage]] = [:]
+        // By the logged name first: working out the family for every record is slow.
+        var byName: [String: TokenUsage] = [:]
         var byDay: [String: TokenUsage] = [:]
-        var byDayFamily: [String: [ModelFamily: TokenUsage]] = [:]
+        var byDayFolder = DayFolderAccumulator()
+        var recent = RecentSpend()
+        let recentStart = now.addingTimeInterval(-RecentSpend.reach)
 
+        var currentDay: Range<Date>?
+        var day = ""
         for record in unique {
-            let family = record.family
             total += record.usage
-            totalByFamily[family, default: .zero] += record.usage
+            byName[record.model, default: .zero] += record.usage
 
-            byModel[family, default: .zero] += record.usage
-            byProject[record.projectID, default: .zero] += record.usage
-            byProjectFamily[record.projectID, default: [:]][family, default: .zero] += record.usage
-
-            let day = dayFormatter.string(from: record.timestamp)
-            byDay[day, default: .zero] += record.usage
-            byDayFamily[day, default: [:]][family, default: .zero] += record.usage
-
-            if day == todayString {
-                today += record.usage
-                todayByFamily[family, default: .zero] += record.usage
+            // Records come in runs of the same day, and formatting a date is slow.
+            if !(currentDay?.contains(record.timestamp) ?? false) {
+                currentDay = calendar.dateInterval(of: .day, for: record.timestamp).map { $0.start..<$0.end }
+                day = dayFormatter.string(from: record.timestamp)
             }
+            byDay[day, default: .zero] += record.usage
+            byDayFolder.add(day: day, folder: record.projectID,
+                            modelID: ModelDisplayName.normalizeID(record.model), usage: record.usage)
+            if day == todayString { today += record.usage }
+            if record.timestamp >= recentStart { recent.add(record.usage.totalTokens, at: record.timestamp) }
         }
 
-        let modelUsages: [ModelUsage] = byModel
-            .map { ModelUsage(family: $0.key, usage: $0.value,
-                              estimatedCost: calculator.cost(usage: $0.value, family: $0.key)) }
-            .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
-
-        let projectUsages: [ProjectUsage] = byProject
-            .map { (projectID, usage) in
-                ProjectUsage(
-                    projectID: projectID,
-                    displayName: ProjectName.display(forSlug: projectID),
-                    usage: usage,
-                    estimatedCost: calculator.totalCost(byProjectFamily[projectID] ?? [:]),
-                    sessionCount: sessionCountByProject[projectID] ?? 0
-                )
-            }
-            .sorted { $0.usage.totalTokens > $1.usage.totalTokens }
-
-        let dailyUsages: [DailyUsage] = byDay
-            .map { (day, usage) in
-                DailyUsage(day: day, usage: usage,
-                           estimatedCost: calculator.totalCost(byDayFamily[day] ?? [:]))
-            }
-            .sorted { $0.day < $1.day }
-
-        let dailyByModel: [DayModelUsage] = byDayFamily
-            .flatMap { day, families in
-                families.map { family, usage in
-                    DayModelUsage(day: day, family: family, usage: usage,
-                                  estimatedCost: calculator.cost(usage: usage, family: family))
-                }
-            }
-            .sorted { ($0.day, $0.family.rawValue) < ($1.day, $1.family.rawValue) }
-
-        let projectModelUsages: [ProjectModelUsage] = byProjectFamily
-            .flatMap { projectID, families in
-                families.map { family, usage in
-                    ProjectModelUsage(
-                        projectID: projectID,
-                        displayName: ProjectName.display(forSlug: projectID),
-                        family: family,
-                        usage: usage,
-                        estimatedCost: calculator.cost(usage: usage, family: family))
-                }
-            }
-            .sorted { ($0.projectID, $0.family.rawValue) < ($1.projectID, $1.family.rawValue) }
-
-        let blockBuilder = BlockBuilder(calculator: calculator)
-        let activeBlock = blockBuilder.activeBlock(from: unique, now: now)
+        var byModel: [ModelFamily: TokenUsage] = [:]
+        for (name, usage) in byName { byModel[ModelFamily(modelIdentifier: name), default: .zero] += usage }
 
         return ClaudeCodeStats(
             total: total,
-            totalEstimatedCost: calculator.totalCost(totalByFamily),
             today: today,
-            todayEstimatedCost: calculator.totalCost(todayByFamily),
-            byModel: modelUsages,
-            byProject: projectUsages,
-            byDay: dailyUsages,
-            byProjectModel: projectModelUsages,
+            byModel: byModel.map { ModelUsage(family: $0.key, usage: $0.value) }
+                .sorted { $0.usage.totalTokens > $1.usage.totalTokens },
+            byDay: byDay.map { DailyUsage(day: $0.key, usage: $0.value) }.sorted { $0.day < $1.day },
             sessionCount: totalSessions,
             recordCount: unique.count,
-            activeBlock: activeBlock,
+            activeBlock: BlockBuilder().activeBlock(from: unique, now: now),
             intradayProfile: IntradayProfile.compute(records: unique, now: now, calendar: calendar),
-            dailyByModel: dailyByModel
+            dailyByFolder: byDayFolder.buckets,
+            recentSpend: recent
         )
     }
 }

@@ -16,7 +16,7 @@ struct TeamCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Team").font(.title3.bold())
-                    Text("Import your team's .umteam summaries — stats only, nothing else travels.")
+                    Text("Import your team's .umteam summaries. Token counts only, nothing else.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -47,7 +47,7 @@ struct TeamCard: View {
         VStack(spacing: 6) {
             Image(systemName: "person.2").font(.title2).foregroundStyle(.secondary)
             Text("No team files yet").font(.callout.weight(.medium))
-            Text("Each member chooses Export ▸ Team summary in their own UsageMeter and sends you the file. Drop the files here.")
+            Text("Each member chooses Export › Team Summary in their own UsageMeter and sends you the file. Drop the files here.")
                 .font(.caption).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -76,10 +76,10 @@ struct TeamCard: View {
                         .monospacedDigit().frame(width: 110, alignment: .trailing)
                     Text("\(row.activeDays)")
                         .monospacedDigit().frame(width: 90, alignment: .trailing)
-                    Text(row.weekOverWeek.map { String(format: "%+.0f%%", $0 * 100) } ?? "—")
+                    Text(row.weekOverWeek.map { String(format: "%+.0f%%", $0 * 100) } ?? "None")
                         .monospacedDigit().frame(width: 84, alignment: .trailing)
                         .foregroundStyle(.secondary)
-                    Text(row.lastActiveDay ?? "—")
+                    Text(row.lastActiveDay ?? "None")
                         .frame(width: 90, alignment: .trailing).foregroundStyle(.secondary)
                     Button {
                         store.remove(entry)
@@ -177,6 +177,7 @@ final class TeamFileStore: ObservableObject {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for url in urls {
             guard url.pathExtension == TeamSummary.fileExtension,
+                  (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? .max <= TeamSummary.maxFileSize,
                   let data = try? Data(contentsOf: url),
                   let summary = TeamSummary.decode(data) else { continue }
             // One file per member: stable name keyed by the member string.

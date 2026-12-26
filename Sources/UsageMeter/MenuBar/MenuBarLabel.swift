@@ -2,57 +2,34 @@ import AppKit
 import SwiftUI
 import UsageMeterKit
 
-/// The menu-bar item: a gauge glyph whose ring fills to the live account
-/// session % in the gauge-brand purple (escalating to amber/red as the limit
-/// nears). With no session metric (local-only build / logged out) the ring
-/// falls back to the active 5-hour block's *elapsed-time* fraction in neutral
-/// data ink — it shows time, not quota, so it never escalates — and with no
-/// active block either it's just the empty track. Today's Claude Code tokens
-/// shown optionally. The "%" text's tint falls back to the service-status color.
+/// The menu-bar item: the ring alone, or the text the user chose in Settings.
 ///
-/// Note: AppKit snapshots the menu-bar label to a static image, so a live
-/// `Canvas` silently drops out and breaks the layout. `MenuBarGaugeRenderer`
-/// sidesteps this by pre-rendering the gauge to a colored (non-template)
-/// `NSImage` — shown with `.renderingMode(.original)` so the purple survives the
-/// menu-bar tint — instead of drawing it live.
+/// AppKit takes one image and one text from this label and snapshots them, so
+/// everything written here is a single `Text`, without a live `Canvas` or a
+/// `TimelineView` (its schedule re-arms on every evaluation and the item never appears).
 struct MenuBarLabel: View {
     @ObservedObject var model: AppModel
+    let appDelegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     @State private var didAutoOpen = false
 
     var body: some View {
         HStack(spacing: 4) {
-            if DemoData.isEnabled {
-                Text("DEMO").font(.system(size: 10, weight: .bold, design: .rounded))
+            if showsRing {
+                let ring = model.gaugeImage(percents: model.menuBarLimits.map(\.percent), inMenuBar: true)
+                Image(nsImage: ring).renderingMode(ring.isTemplate ? .template : .original)
             }
-            // No TimelineView here: the menu-bar label is snapshotted, and a
-            // schedule anchored at `.now` re-arms on every evaluation — the
-            // resulting update loop keeps the status item from ever appearing.
-            // The elapsed-time fill advances on the model's refresh cadence,
-            // which is plenty for a 5-hour window.
-            Image(nsImage: gaugeImage(now: Date()))
-                .renderingMode(.original)
-            if model.settings.showPercentInMenuBar, let session = model.snapshot.account?.session {
-                Text("\(session.displayPercent)%").monospacedDigit()
-            } else if model.settings.showTokensInMenuBar {
-                // Compact + monospaced so the status item doesn't change width
-                // every refresh and nudge neighboring icons.
-                Text(Formatting.tokens(model.snapshot.claudeCode.today.totalTokens)).monospacedDigit()
-            }
+            if !readout.isEmpty { Text(readout).monospacedDigit() }
         }
-        .foregroundStyle(tint)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
         .onAppear {
             // The status-bar window exists by now — pin it back to the system
             // appearance in case a forced Light/Dark theme was applied at
             // launch, before the window was created.
             model.pinStatusBarAppearance()
+            appDelegate.openDashboard = { openWindow(id: AppWindowID.dashboard) }
             // Self-test / screenshot hooks: open a window on launch when requested.
-            #if !APPSTORE
-            if !didAutoOpen, ProcessInfo.processInfo.environment["USAGEMETER_OPEN_LOGIN"] == "1" {
-                didAutoOpen = true
-                openWindow(id: AppWindowID.accountLogin)
-            }
-            #endif
             if !didAutoOpen, ProcessInfo.processInfo.environment["USAGEMETER_OPEN_DASHBOARD"] == "1" {
                 didAutoOpen = true
                 openWindow(id: AppWindowID.dashboard)
@@ -68,42 +45,28 @@ struct MenuBarLabel: View {
         }
     }
 
-    /// Live account session %, or `nil` when logged out / local-only. Drives both
-    /// the gauge fill fraction and its color.
-    private var sessionPercent: Double? { model.snapshot.account?.session?.percent }
-
-    /// The ring image: session % when available; otherwise the active 5-hour
-    /// block's elapsed-time fraction in `Theme.data` — deliberately no
-    /// amber/red escalation, elapsed time isn't a limit nearing. Neither →
-    /// the empty track (genuinely no claim to make).
-    private func gaugeImage(now: Date) -> NSImage {
-        if let sessionPercent {
-            return MenuBarGaugeRenderer.render(
-                fraction: GaugeGeometry.fillFraction(percent: sessionPercent),
-                fillColor: NSColor(Theme.gaugeFillColor(sessionPercent)))
-        }
-        if let block = model.snapshot.claudeCode.activeBlock {
-            return MenuBarGaugeRenderer.render(
-                fraction: GaugeGeometry.blockFraction(start: block.start, end: block.end, now: now),
-                fillColor: NSColor(Theme.data))
-        }
-        return MenuBarGaugeRenderer.render(fraction: nil, fillColor: NSColor(Theme.data))
+    /// Names carry the numbers on a normal day. The ring joins them when one of them
+    /// needs attention: AppKit ignores text color here, so the image has to say it.
+    private var showsRing: Bool {
+        model.menuBarLimits.isEmpty || model.menuBarLimits.contains { $0.percent >= 75 }
     }
 
-    /// Menu-bar color means "act now": template-neutral all day, warning/danger
-    /// only when the session limit nears, status color only during an incident.
-    /// A permanently-colored item clashes with neighboring template icons and
-    /// trains the eye to ignore it.
-    private var tint: Color {
-        if let session = model.snapshot.account?.session {
-            if session.percent >= 90 { return Theme.danger }
-            if session.percent >= 75 { return Theme.warning }
+    private var readout: String {
+        var parts = model.menuBarLimits.map { "\($0.provider.shortName) \(Int(max(0, $0.percent).rounded()))%" }
+        if model.settings.menuBarReadout == .tokens {
+            let codex = model.snapshot.codexLocal?.today.totalTokens ?? 0
+            parts = [Formatting.tokens(model.snapshot.claudeCode.today.totalTokens + codex)]
         }
-        switch model.snapshot.status?.indicator {
-        case .minor?, .major?, .critical?:
-            return model.snapshot.status?.indicator.color ?? .primary
-        default:
-            return .primary
+        if DemoData.isEnabled { parts.insert("DEMO", at: 0) }
+        return parts.joined(separator: "  ")
+    }
+
+    private var accessibilitySummary: String {
+        let limits = model.visibleProviders.compactMap { provider in
+            model.snapshot.limits(for: provider)?.bindingMetric.map {
+                "\(provider.displayName) \($0.metric.displayPercent) percent used"
+            }
         }
+        return (["UsageMeter"] + limits).joined(separator: ", ")
     }
 }

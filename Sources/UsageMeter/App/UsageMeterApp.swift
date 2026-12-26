@@ -7,12 +7,11 @@ struct UsageMeterApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        // The menu-bar item (Source B/C live here in M1; account % arrives in M2).
         MenuBarExtra {
             MenuBarContentView()
                 .environmentObject(model)
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel(model: model, appDelegate: appDelegate)
         }
         .menuBarExtraStyle(.window)
 
@@ -22,12 +21,17 @@ struct UsageMeterApp: App {
                 .environmentObject(model)
         }
 
-        // Dashboard window (placeholder in M1; built out in M3).
         Window("UsageMeter Dashboard", id: AppWindowID.dashboard) {
             DashboardView()
                 .environmentObject(model)
         }
-        .defaultSize(width: 920, height: 700)
+        .defaultSize(width: 1200, height: 800)
+        .commands {
+            CommandGroup(replacing: .help) {
+                Link("UsageMeter Help", destination: AppLinks.support)
+                Link("Privacy Policy", destination: AppLinks.privacy)
+            }
+        }
 
         // One-time welcome (first launch only) — a menu-bar-only app is
         // otherwise invisible the first time it opens. See WelcomeGate.
@@ -37,19 +41,11 @@ struct UsageMeterApp: App {
         }
         .windowResizability(.contentSize)
 
-        // claude.ai login (Source A) — compiled out of the local-only App Store build.
-        #if !APPSTORE
-        Window("Sign In to claude.ai", id: AppWindowID.accountLogin) {
-            AccountLoginScreen(auth: model.accountAuth)
-                .environmentObject(model)
-        }
-        .defaultSize(width: 640, height: 760)
-        #endif
+        // Notification permission is requested just-in-time.
     }
 }
 
 enum AppWindowID {
     static let dashboard = "dashboard"
-    static let accountLogin = "account-login"
     static let welcome = "welcome"
 }

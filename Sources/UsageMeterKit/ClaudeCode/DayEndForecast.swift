@@ -8,14 +8,11 @@ public struct IntradayProfile: Codable, Sendable, Equatable {
     /// Average cumulative fraction of a day's tokens reached by each local hour
     /// boundary; 25 entries, [0] = 0 … [24] = 1, monotonic non-decreasing.
     public let cumulativeFraction: [Double]
-    /// Population std-dev of the per-day fractions at each hour (25 entries).
-    public let dispersion: [Double]
     /// Number of complete days that informed the profile.
     public let dayCount: Int
 
-    public init(cumulativeFraction: [Double], dispersion: [Double], dayCount: Int) {
+    public init(cumulativeFraction: [Double], dayCount: Int) {
         self.cumulativeFraction = cumulativeFraction
-        self.dispersion = dispersion
         self.dayCount = dayCount
     }
 
@@ -23,7 +20,7 @@ public struct IntradayProfile: Codable, Sendable, Equatable {
     /// day (today is excluded — it's the thing being forecast). Days below
     /// `minDayTokens` are noise and excluded. Returns nil below 3 qualifying days.
     public static func compute(
-        records: [UsageRecord],
+        records: some Collection<UsageRecord>,
         now: Date,
         calendar: Calendar,
         days: Int = 14,
@@ -34,9 +31,8 @@ public struct IntradayProfile: Codable, Sendable, Equatable {
 
         // Hourly token totals per qualifying past day.
         var hourlyByDay: [Date: [Int]] = [:]
-        for record in records {
+        for record in records where record.timestamp >= windowStart && record.timestamp < today {
             let day = calendar.startOfDay(for: record.timestamp)
-            guard day >= windowStart, day < today else { continue }
             let hour = calendar.component(.hour, from: record.timestamp)
             hourlyByDay[day, default: Array(repeating: 0, count: 24)][hour] += record.usage.totalTokens
         }
@@ -58,14 +54,10 @@ public struct IntradayProfile: Codable, Sendable, Equatable {
 
         let n = Double(perDayFractions.count)
         var mean = [Double](repeating: 0, count: 25)
-        var std = [Double](repeating: 0, count: 25)
         for h in 0...24 {
-            let values = perDayFractions.map { $0[h] }
-            let m = values.reduce(0, +) / n
-            mean[h] = m
-            std[h] = (values.map { ($0 - m) * ($0 - m) }.reduce(0, +) / n).squareRoot()
+            mean[h] = perDayFractions.reduce(0) { $0 + $1[h] } / n
         }
-        return IntradayProfile(cumulativeFraction: mean, dispersion: std, dayCount: perDayFractions.count)
+        return IntradayProfile(cumulativeFraction: mean, dayCount: perDayFractions.count)
     }
 
     /// Linear interpolation over the hour boundaries at a fractional local hour.
@@ -78,22 +70,14 @@ public struct IntradayProfile: Codable, Sendable, Equatable {
     }
 }
 
-/// "On pace for ~X tokens / $Y today" — projects today's total from tokens so
+/// "On pace for ~X tokens today" — projects today's total from tokens so
 /// far and the user's own intraday rhythm. Deliberately refuses to guess when
 /// the evidence is thin (see the gates in `compute`).
 public struct DayEndForecast: Sendable, Equatable {
     public let projectedTokens: Int
-    /// Pessimistic/optimistic band from the profile's day-to-day dispersion.
-    public let lowTokens: Int
-    public let highTokens: Int
-    /// Today's blended cost rate applied to the projection (nil if cost unknown).
-    public let projectedCost: Double?
 
-    public init(projectedTokens: Int, lowTokens: Int, highTokens: Int, projectedCost: Double?) {
+    public init(projectedTokens: Int) {
         self.projectedTokens = projectedTokens
-        self.lowTokens = lowTokens
-        self.highTokens = highTokens
-        self.projectedCost = projectedCost
     }
 
     /// Fractions below this never divide (stops silly extrapolation just after
@@ -102,7 +86,6 @@ public struct DayEndForecast: Sendable, Equatable {
 
     public static func compute(
         tokensToday: Int,
-        costToday: Double?,
         now: Date,
         calendar: Calendar,
         profile: IntradayProfile?
@@ -116,17 +99,6 @@ public struct DayEndForecast: Sendable, Equatable {
         // would just be tokensToday × 20; stay silent instead.
         guard hour >= 8 || fraction >= 0.15 else { return nil }
 
-        let f = max(fraction, fractionFloor)
-        let sigma = profile.interpolated(profile.dispersion, atHour: hour)
-        let projected = Int((Double(tokensToday) / f).rounded())
-        let low = Int((Double(tokensToday) / min(1, f + sigma)).rounded())
-        let high = Int((Double(tokensToday) / max(fractionFloor, f - sigma)).rounded())
-
-        let cost = costToday.map { $0 / Double(tokensToday) * Double(projected) }
-        return DayEndForecast(
-            projectedTokens: projected,
-            lowTokens: min(low, projected),
-            highTokens: max(high, projected),
-            projectedCost: cost)
+        return DayEndForecast(projectedTokens: Int((Double(tokensToday) / max(fraction, fractionFloor)).rounded()))
     }
 }

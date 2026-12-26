@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UsageMeter: Mac için Claude Code ve Codex kullanım takibi</title>
+<meta name="description" content="Ücretsiz, açık kaynak Mac menü çubuğu uygulaması: Claude ve ChatGPT limitleriniz, Claude Code ve Codex token’larınız güne, projeye ve modele göre. Hesap yok.">
+<link rel="canonical" href="https://omeryasironal.github.io/UsageMeter/tr/">
+<link rel="alternate" hreflang="en" href="https://omeryasironal.github.io/UsageMeter/">
+<link rel="alternate" hreflang="tr" href="https://omeryasironal.github.io/UsageMeter/tr/">
+<link rel="alternate" hreflang="x-default" href="https://omeryasironal.github.io/UsageMeter/">
+<link rel="icon" type="image/png" href="../img/icon-128.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="UsageMeter">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="UsageMeter: Mac için Claude Code ve Codex kullanım takibi">
+<meta property="og:description" content="Ücretsiz, açık kaynak Mac menü çubuğu uygulaması: Claude ve ChatGPT limitleriniz, Claude Code ve Codex token’larınız güne, projeye ve modele göre. Hesap yok.">
+<meta property="og:url" content="https://omeryasironal.github.io/UsageMeter/tr/">
+<meta property="og:image" content="https://omeryasironal.github.io/UsageMeter/img/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Örnek verilerle UsageMeter panosu: projeye göre günlük token">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "@id": "https://omeryasironal.github.io/UsageMeter/#app",
+ "name": "UsageMeter",
+ "description": "Ücretsiz, açık kaynak Mac menü çubuğu uygulaması: Claude ve ChatGPT limitleriniz, Claude Code ve Codex token’larınız güne, projeye ve modele göre. Hesap yok.",
+ "url": "https://omeryasironal.github.io/UsageMeter/tr/",
+ "inLanguage": "tr",
+ "image": "https://omeryasironal.github.io/UsageMeter/icon.png",
+ "screenshot": [
+  "https://omeryasironal.github.io/UsageMeter/screenshots/dashboard.png",
+  "https://omeryasironal.github.io/UsageMeter/screenshots/popover.png"
+ ],
+ "operatingSystem": "macOS 15.0 or later",
+ "applicationCategory": "DeveloperApplication",
+ "softwareVersion": "1.4.0",
+ "downloadUrl": "https://github.com/OmerYasirOnal/UsageMeter/releases/latest",
+ "releaseNotes": "https://github.com/OmerYasirOnal/UsageMeter/blob/main/CHANGELOG.md",
+ "featureList": [
+  "Claude, ChatGPT ve AGY için 5 saatlik ve haftalık limitler",
+  "O anki 5 saatlik ve haftalık pencerede harcanan token",
+  "Güne, projeye ve tam modele göre Claude Code ve Codex token’ları",
+  "Bu hızla limit erken dolacaksa uyarı",
+  "Mac’te hesaplanan canlı görünüm, karşılaştırma ve öneriler",
+  "CSV ve PNG olarak dışa aktarma"
+ ],
+ "isAccessibleForFree": true,
+ "license": "https://opensource.org/license/mit",
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "author": {
+  "@type": "Person",
+  "@id": "https://omeryasironal.com/#person",
+  "name": "Ömer Yasir Önal",
+  "url": "https://omeryasironal.com/"
+ },
+ "sameAs": [
+  "https://apps.apple.com/app/id6786227263",
+  "https://github.com/OmerYasirOnal/UsageMeter"
+ ]
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="./"><img src="../img/icon-128.png" width="32" height="32" alt="">UsageMeter</a>
+  <a href="./#questions">Sorular</a>
+  <a href="../support.html">Destek</a>
+  <a href="../privacy.html">Gizlilik</a>
+  <a href="https://github.com/OmerYasirOnal/UsageMeter">Kaynak kod</a>
+  <a href="../" hreflang="en" lang="en">English</a>
+</header>
+<main>
+<div class="hero">
+  <h1>Claude Code ve Codex limitiniz ve token’larınızın gittiği yer</h1>
+  <p class="lead">UsageMeter, yapay zekâ ile kod yazanlar için ücretsiz ve açık kaynak bir Mac menü çubuğu uygulamasıdır. Claude, ChatGPT ve AGY limitlerinize ne kadar yaklaştığınızı, Claude Code ve Codex’in her gün, her projede ve her modelle kaç token kullandığını gösterir. Arayüzü İngilizcedir.</p>
+  <div class="get">
+    <a class="button main" href="https://github.com/OmerYasirOnal/UsageMeter/releases/latest">Mac için indir</a>
+    <a class="button" href="https://apps.apple.com/app/id6786227263">Mac App Store</a>
+  </div>
+  <p class="small soft">Ücretsiz ve açık kaynak, macOS 15 ve üzeri. Homebrew ile:<br><code>brew install --cask omeryasironal/tap/usagemeter</code></p>
+  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../img/dashboard-dark-small.webp 1000w, ../img/dashboard-dark.webp 1800w" sizes="(max-width: 1120px) 94vw, 1064px"><img class="window" src="../img/dashboard.webp" srcset="../img/dashboard-small.webp 1000w, ../img/dashboard.webp 1800w" sizes="(max-width: 1120px) 94vw, 1064px" width="1800" height="1242" alt="Örnek verilerle UsageMeter panosu: projeye göre günlük token" fetchpriority="high"></picture><figcaption>Örnek verilerle pano, GitHub’dan indirilen sürümdeki hâliyle.</figcaption></figure>
+</div>
+
+<section class="first" id="why">
+  <h2>Öne çıkan yanları</h2>
+  <dl class="rows">
+    <div><dt>Limit ve nedeni</dt><dd>UsageMeter limiti, o limit penceresinde harcanan token’ı ve arkasındaki proje ile modelleri tek uygulamada toplar.</dd></div>
+    <div><dt>İki araç, tek döküm</dt><dd>Claude Code ve Codex aynı günlük geçmişte durur; projeye ya da tam modele göre ayırabilirsiniz.</dd></div>
+    <div><dt>Giriş istemez</dt><dd>Anahtar ya da çerez yapıştırmazsınız. Limitler zaten kullandığınız <code>claude</code>, <code>codex</code> ve <code>agy</code> komutlarından gelir; uygulama parolalarınızı, tarayıcı çerezlerinizi ve Anahtar Zinciri’nizi asla okumaz.</dd></div>
+    <div><dt>Dikkatli sayım</dt><dd>Alt ajanların işi de sayılır, her yanıt birkaç dosyada geçse bile bir kez sayılır, worktree’ler kendi deposuna yazılır.</dd></div>
+    <div><dt>Hafif</dt><dd>Yerel bir Swift uygulaması: boştayken yaklaşık 35 ile 60 MB bellek; 9 GB kaydın ilk taraması geliştiricinin Mac’inde yaklaşık 8 saniye.</dd></div>
+  </dl>
+</section>
+
+<section id="new">
+  <h2>1.4 sürümündeki yenilikler</h2>
+  <div>
+  <dl class="rows">
+    <div><dt>Üç sağlayıcı</dt><dd>Claude’un yanında ChatGPT ve AGY limitleri, Claude Code’un yanında Codex token geçmişi.</dd></div>
+    <div><dt>Pencere başına token</dt><dd>Claude ve ChatGPT için, o anki 5 saatlik ve haftalık pencere başladığından beri bu Mac’in harcadığı token.</dd></div>
+    <div><dt>Yeni pano</dt><dd>7, 30, 90 gün ya da tüm zamanlar için Daily Log, Live, Insights, Compare ve Heatmap.</dd></div>
+    <div><dt>Daha sade menü çubuğu</dt><dd>Tek küçük gösterge; siz istemedikçe yazı yok. Yeni pencere, dolmaya en yakın limitle açılır.</dd></div>
+    <div><dt>Oturum açmak yok</dt><dd>Önceki sürümlerdeki claude.ai girişi kaldırıldı, kaydettiği oturum siliniyor.</dd></div>
+  </dl>
+  <p class="small" style="margin-top:14px"><a href="https://github.com/OmerYasirOnal/UsageMeter/blob/main/CHANGELOG.md">1.4’teki bütün değişiklikler (İngilizce)</a></p>
+  </div>
+</section>
+
+<section id="features">
+  <h2>Neler gösterir</h2>
+  <dl class="rows">
+    <div><dt>Daily Log</dt><dd>Projeye ya da tam modele göre ayrılmış günlük token. Bir güne tıklayınca neye harcandığı görünür.</dd></div>
+    <div><dt>Live</dt><dd>Şu anda hangi proje ve modelin, ne hızla token harcadığı.</dd></div>
+    <div><dt>Heatmap</dt><dd>En yoğun 20 projeniz ya da modeliniz, güne göre; uzun dönemlerde haftaya göre. Başta kapalıdır: More altından açılır.</dd></div>
+    <div><dt>Compare</dt><dd>Bu dönem ile bir önceki; iki proje ya da iki model yan yana.</dd></div>
+    <div><dt>Insights</dt><dd>Neyin değiştiği, sıra dışı günler, uzun bağlamlar ve ne denenebileceği. Model çağrısı olmadan, Mac’inizde hesaplanır.</dd></div>
+    <div><dt>Limits</dt><dd>5 saatlik ve haftalık limitleriniz, sıfırlanma saatleri, her pencerede harcanan token ve bu hızla limit erken dolacaksa uyarı.</dd></div>
+    <div><dt>Dışa aktarma</dt><dd>CSV ve PNG; ayrıca bir ekibin sunucu olmadan birleştirebileceği küçük istatistik dosyaları.</dd></div>
+  </dl>
+</section>
+
+<section>
+  <h2>Menü çubuğunda</h2>
+  <div class="pair"><div>
+    <p>Menü çubuğundaki küçük gösterge en dolu limitiniz kadar dolar; %75’ten itibaren sarı, %90’dan itibaren kırmızı olur. Tek tıkla 5 saatlik ya da haftalık, dolmaya en yakın limitten ne kadar kaldığı, sıfırlanma zamanı, bu Mac’in 5 saatlik ve haftalık pencerede harcadığı token, seçtiğiniz diğer limitler ve bugünkü token görünür.</p>
+    <p>Limitin %75 ve %90’ında, hızınız fazla yüksek olduğunda ve günlük Claude Code token’ı belirlediğiniz bütçeyi aştığında bildirim gelir. Hepsi kapatılabilir.</p>
+  </div>
+  <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../img/popover-dark.webp"><img class="window pop" src="../img/popover.webp" srcset="../img/popover.webp" width="640" height="1116" alt="Örnek verilerle UsageMeter menü penceresi: dolmaya en yakın limitten kalan gösterge olarak, diğer limitler kart olarak, ardından bugünkü token" loading="lazy"></picture><figcaption>Örnek verilerle menü penceresi (GitHub sürümü).</figcaption></figure></div>
+</section>
+
+<section>
+  <h2>Hangi sürüm</h2>
+  <div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Özellik</th><th scope="col">GitHub ve Homebrew</th><th scope="col">Mac App Store</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Claude Code ve Codex token geçmişi</th><td>Var</td><td>Var, klasörlere izin verince</td></tr>
+      <tr><th scope="row">ChatGPT limitleri</th><td>Var, güncel</td><td>Var, Codex’i son kullandığınız ana göre</td></tr>
+      <tr><th scope="row">Claude limitleri</th><td>Var, ücretli planla</td><td>Alınmaz</td></tr>
+      <tr><th scope="row">AGY limitleri, MCP ve skill özeti</th><td>Var</td><td>Yok</td></tr>
+      <tr><th scope="row">Güncelleme</th><td>Yeni sürümü haber verir</td><td>App Store’dan</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small soft" style="margin-top:14px">Mağaza sürümü Apple’ın korumalı alanında çalıştığı için komut satırı araçlarından limit isteyemez. İndirilen sürüm imzalı ve Apple tarafından noter onaylıdır.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Gizlilik</h2>
+  <div>
+    <p>UsageMeter yalnız token sayılarını, model adlarını, proje klasörlerini, zamanları ve mesaj kimliklerini saklar. Mesajlarınızı asla saklamaz ve göstermez; Claude ya da ChatGPT oturum bilgilerinizi asla okumaz.</p>
+    <p>Sunucu yok, hesap yok, analiz yok. Uygulama yalnız Claude’un herkese açık durum sayfasına bağlanır; GitHub sürümü ayrıca günde bir kez yeni sürüm olup olmadığına bakar. <a href="../privacy.html">Gizlilik politikası (İngilizce)</a>.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Diğer araçlarla karşılaştırma</h2>
+  <div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Araç</th><th scope="col">Nerede çalışır</th><th scope="col">Ne için iyi</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">UsageMeter</th><td>Mac uygulaması, macOS 15 ve üzeri</td><td>Claude Code ve Codex için limitler ile projeye ve modele göre günlük geçmiş, tek pencerede. Yalnız token, giriş yok.</td></tr>
+      <tr><th scope="row"><a href="https://code.claude.com/docs/en/costs">/usage</a> (Claude Code içinde)</th><td>Claude Code’un içinde</td><td>Kurulum gerektirmez. Plan limitleri; son 24 saat ya da 7 günün skill, alt ajan, eklenti ve MCP sunucusuna göre dökümü.</td></tr>
+      <tr><th scope="row"><a href="https://github.com/ccusage/ccusage">ccusage</a></th><td>Terminal</td><td>Pek çok kodlama aracı için tahmini dolar maliyetli günlük, haftalık ve aylık raporlar; Claude Code’da proje bazında da.</td></tr>
+      <tr><th scope="row"><a href="https://github.com/steipete/CodexBar">CodexBar</a></th><td>Mac menü çubuğu, macOS 14 ve üzeri</td><td>Onlarca sağlayıcının limitleri ve maliyet tahminleri. Sağlayıcıya göre komut satırı aracı, API anahtarı, mevcut oturum ya da tarayıcı çerezi kullanır.</td></tr>
+    </tbody>
+  </table></div>
+  <p style="margin-top:18px">Mac’te Claude Code ya da Codex kullanıyor ve token’ı hangi projenin harcadığını bilmek istiyorsanız UsageMeter’ı seçin. Terminalde dolar tahmini için ccusage, çok sayıda sağlayıcı için CodexBar daha uygundur.</p>
+  <p class="small soft">Her aracın kendi belgelerinden, 26 Aralık 2026’da kontrol edildi. Toplamlar araçtan araca değişebilir, örneğin alt ajanlar ve yinelenen kayıtlar farklı sayıldığında.</p>
+  </div>
+</section>
+
+<section id="questions">
+  <h2>Sorular</h2>
+  <div class="faq">
+    <div><h3>Claude kullanım limitimi Mac menü çubuğunda nasıl görürüm?</h3><p>UsageMeter’ı kurun ve Claude Code’u her zamanki gibi kullanın. Menü çubuğundaki küçük gösterge en dolu limitiniz kadar dolar; tıklayınca 5 saatlik ve haftalık limitler ile sıfırlanma saatleri açılır. Ücretli Claude planı, Claude Code 2.1.355 ya da üzeri ve GitHub ya da Homebrew sürümü gerekir.</p></div>
+    <div><h3>Şu anki 5 saatlik pencerede kaç token harcadım?</h3><p>UsageMeter’ın menü penceresi, o anki 5 saatlik pencere başladığından beri bu Mac’in harcadığı token’ı Claude ve ChatGPT için gösterir; hafta için de aynısını. Başka bilgisayarlardaki ya da web’deki kullanım bu Mac’in kayıtlarında olmadığından sayı yüzdeyle her zaman birlikte artmaz.</p></div>
+    <div><h3>Proje başına Claude Code token kullanımını nasıl görürüm?</h3><p>UsageMeter’da Daily Log’u açın. <code>~/.claude/projects</code> içindeki oturum kayıtlarından her günün token’ını projeye ya da tam modele göre ayırır. Worktree’ler kendi deposuna sayılır; GitHub’dan indirilen sürümde alt klasörlerin çoğu da. Mac App Store sürümü önce bu klasör için izin ister.</p></div>
+    <div><h3>Güne ve modele göre Codex kullanımını nasıl görürüm?</h3><p>Aynı görünümde, <code>~/.codex/sessions</code> klasöründen. Codex eski oturumları macOS’un tek başına okuyamadığı bir biçimde sıkıştırır; pano kaçının eksik olduğunu söyler.</p></div>
+    <div><h3>Limitimi hangi proje tüketiyor?</h3><p>Live, şu anda neyin token harcadığını ve son beş saati projeye ve modele göre gösterir. Sağlayıcılar limiti yalnız yüzde olarak verdiği için uygulama projenin token payını gösterebilir, limitteki kesin payını değil.</p></div>
+    <div><h3>AGY nedir?</h3><p><code>agy</code>, Google Antigravity’nin komut satırı aracıdır. UsageMeter onun 5 saatlik ve haftalık limitlerini gösterir; AGY için token geçmişi yoktur.</p></div>
+    <div><h3>UsageMeter konuşmalarımı okur mu?</h3><p>Kayıt dosyaları konuşmaları içerdiği için uygulama o dosyaları açar. Yalnız token sayısı, model, proje, zaman ve mesaj kimliğini saklar, metni asla. Kod açık, kontrol edebilirsiniz.</p></div>
+    <div><h3>UsageMeter’ın kendisi token harcar mı?</h3><p>Hayır. Mac’inizdeki dosyaları okur ve limitleri sağlayıcıların kendi araçlarına sorar; bu model çağrısı gerektirmez.</p></div>
+    <div><h3>Eski Claude Code geçmişim neden kayboluyor?</h3><p>Claude Code varsayılan olarak 30 günden eski oturum dosyalarını siler (<code>cleanupPeriodDays</code> ayarı). UsageMeter o anda Mac’inizde olanı sayar.</p></div>
+    <div><h3>Dolar maliyeti gösterir mi?</h3><p>Hayır, yalnız token. Terminalde maliyet görmek isterseniz <a href="https://github.com/ccusage/ccusage">ccusage</a> bunu iyi yapıyor.</p></div>
+    <div><h3>Windows ya da Linux sürümü var mı?</h3><p>Hayır. UsageMeter, macOS 15 ve üzeri için yerel bir uygulamadır; Apple silicon ve Intel’de çalışır.</p></div>
+  </div>
+</section>
+</main>
+<footer>
+  <p>Geliştiren: <a href="https://omeryasironal.com/">Ömer Yasir Önal</a>. Sürüm 1.4.0, sayfa <time datetime="2026-12-26">26 Aralık 2026</time>’da güncellendi.</p>
+  <p>UsageMeter bağımsız bir projedir; Anthropic, OpenAI ya da Google ile bağlantılı değildir. Ürün adları yalnız uygulamanın neyi okuduğunu söylemek için geçer.</p>
+  <p><a href="../privacy.html">Gizlilik politikası</a> · <a href="../support.html">Destek</a> · <a href="https://github.com/OmerYasirOnal/UsageMeter">Kaynak kod (MIT)</a></p>
+</footer>
+</div>
+</body>
+</html>

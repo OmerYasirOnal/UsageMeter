@@ -6,6 +6,8 @@
 # Usage:
 #   ./Scripts/make_app.sh              # build + ad-hoc sign (local / quick runs)
 #   ./Scripts/make_app.sh --run        # …and launch it
+#   ./Scripts/make_app.sh --dev        # "UsageMeter Dev.app": its own bundle ID, so it
+#                                      #   runs next to the installed release
 #   ./Scripts/make_app.sh --release    # Developer ID sign + hardened runtime,
 #                                      #   notarize (notarytool), staple, and zip
 #
@@ -17,6 +19,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+./Scripts/check_version.sh
 
 APP_NAME="UsageMeter"
 BUNDLE_ID="com.omeryasir.usagemeter"   # unified with the App Store target (project.yml)
@@ -30,22 +33,42 @@ CONFIG="release"
 
 MODE="adhoc"
 LAUNCH="no"
+DEV="no"
 for arg in "$@"; do
   case "$arg" in
     --release) MODE="release" ;;
     --run)     LAUNCH="yes" ;;
+    --dev)     DEV="yes" ;;
   esac
 done
 
-APP_DIR="${APP_NAME}.app"
+# The dev app has its own bundle ID (so its own settings, notification permission and
+# login item) and its own name. It shares ~/Library/Application Support/UsageMeter with
+# the release: that folder name is fixed in the sources.
+DISPLAY_NAME="${APP_NAME}"
+EXECUTABLE="${APP_NAME}"
+if [[ "${DEV}" == "yes" ]]; then
+  if [[ "${MODE}" == "release" ]]; then
+    echo "✗ --dev and --release can't be combined: a dev build is never published." >&2
+    exit 1
+  fi
+  BUNDLE_ID="${BUNDLE_ID}.dev"
+  DISPLAY_NAME="${APP_NAME} Dev"
+  EXECUTABLE="${APP_NAME}Dev"
+fi
+
+APP_DIR="${DISPLAY_NAME}.app"
 CONTENTS="${APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS}/MacOS"
 RES_DIR="${CONTENTS}/Resources"
 
-echo "▸ Building ${APP_NAME} ${VERSION} (build ${BUILD}, ${CONFIG})…"
-swift build -c "${CONFIG}" --product "${APP_NAME}"
+echo "▸ Building ${DISPLAY_NAME} ${VERSION} (build ${BUILD}, ${CONFIG})…"
+# A download must run on Apple silicon and Intel; a local build only needs this Mac.
+ARCHS=()
+[[ "${MODE}" == "release" ]] && ARCHS=(--arch arm64 --arch x86_64)
+swift build -c "${CONFIG}" --product "${APP_NAME}" ${ARCHS[@]+"${ARCHS[@]}"}
 
-BIN_PATH="$(swift build -c "${CONFIG}" --product "${APP_NAME}" --show-bin-path)/${APP_NAME}"
+BIN_PATH="$(swift build -c "${CONFIG}" --product "${APP_NAME}" ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/${APP_NAME}"
 if [[ ! -x "${BIN_PATH}" ]]; then
   echo "✗ Executable not found at ${BIN_PATH}" >&2
   exit 1
@@ -55,10 +78,7 @@ echo "▸ Assembling ${APP_DIR}…"
 rm -rf "${APP_DIR}"
 mkdir -p "${MACOS_DIR}" "${RES_DIR}"
 
-cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
-
-# Editable pricing table lives in the app's Resources (read via Bundle.main).
-cp "Sources/UsageMeterKit/Resources/pricing.json" "${RES_DIR}/pricing.json"
+cp "${BIN_PATH}" "${MACOS_DIR}/${EXECUTABLE}"
 
 # App icon (.icns). Regenerate from code with: make icon
 if [[ -f "Resources/AppIcon.icns" ]]; then
@@ -76,10 +96,10 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key>            <string>${APP_NAME}</string>
-    <key>CFBundleDisplayName</key>     <string>${APP_NAME}</string>
+    <key>CFBundleName</key>            <string>${DISPLAY_NAME}</string>
+    <key>CFBundleDisplayName</key>     <string>${DISPLAY_NAME}</string>
     <key>CFBundleIdentifier</key>      <string>${BUNDLE_ID}</string>
-    <key>CFBundleExecutable</key>      <string>${APP_NAME}</string>
+    <key>CFBundleExecutable</key>      <string>${EXECUTABLE}</string>
     <key>CFBundleIconFile</key>        <string>AppIcon</string>
     <key>CFBundlePackageType</key>     <string>APPL</string>
     <key>CFBundleShortVersionString</key> <string>${VERSION}</string>
@@ -87,7 +107,7 @@ cat > "${CONTENTS}/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key>  <string>15.0</string>
     <key>LSUIElement</key>             <true/>
     <key>NSHighResolutionCapable</key> <true/>
-    <key>NSHumanReadableCopyright</key><string>UsageMeter — local, privacy-first Claude usage meter.</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Omer Yasir Onal. MIT License.</string>
 </dict>
 </plist>
 PLIST
@@ -95,7 +115,7 @@ PLIST
 if [[ "${MODE}" == "release" ]]; then
   # -------- Developer ID signing + notarization --------
   DEVID_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
-      | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"$/\1/')"
+      | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"$/\1/' || true)"
   if [[ -z "${DEVID_IDENTITY}" ]]; then
     echo "✗ No 'Developer ID Application' identity in the keychain." >&2
     echo "  Create one at https://developer.apple.com/account/resources/certificates/add" >&2
@@ -137,7 +157,7 @@ if [[ "${MODE}" == "release" ]]; then
   echo "▸ Stapling the ticket…"
   xcrun stapler staple "${APP_DIR}"
   xcrun stapler validate "${APP_DIR}"
-  spctl --assess --type execute --verbose=4 "${APP_DIR}" || true
+  spctl --assess --type execute --verbose=4 "${APP_DIR}"
 
   # Re-zip the STAPLED app so the download works fully offline.
   rm -f "${ZIP_PATH}"
