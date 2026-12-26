@@ -98,7 +98,15 @@ Replies are not comparable between Claude Code and Codex, which logs smaller ste
 - **Day grouping** uses the local calendar (what a user means by "today"); the
   5-hour block math uses UTC hour boundaries (matches Claude Code billing windows).
 
-- **Menu-bar label**: AppKit snapshots it, so no `TimelineView` or `Canvas` in it.
+- **Menu-bar label**: AppKit snapshots it, so no `TimelineView` or `Canvas` in it. It takes one
+  image and one text, and ignores the text's color and weight: only the image can warn.
+- **Popover**: no `ScrollView` without a fixed height; on macOS 27 it collapses to nothing.
+- **No repeating animation** anywhere in the menu bar or popover (no `repeatForever`, no
+  fast `TimelineView`): an earlier version burned 95% CPU. Motion happens once, on opening or
+  a click, and respects Reduce Motion. `LimitFocus` (Kit, tested) decides what the popover shows.
+  The dial is Core Animation layers (`FocusDial`): the same sweep in SwiftUI cost 0.4 s of CPU per
+  opening. Hidden windows are detected with `onWindowVisibility`, not `onDisappear`.
+- **Dashboard sections**: `DashboardSection.isExtra` ones are off until switched on.
 - **Burn rate** is smoothed from the start of the cycle, with at least 30 minutes of
   observation and 25% used; alerts are de-duplicated per reset time.
 - **First scan** of a large history takes a while (about 8 s for 9 GB), so limits and

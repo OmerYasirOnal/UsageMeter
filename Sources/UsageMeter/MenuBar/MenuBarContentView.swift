@@ -4,104 +4,80 @@ import UsageMeterKit
 
 /// The popover shown when the menu-bar item is clicked.
 ///
-/// Built for a 2-second glance: one card per visible provider (limits, reset
-/// countdowns, burn-rate warnings), then where today's tokens went.
+/// Built for a 2-second glance: the limit closest to full as a gauge, the other
+/// providers as cards, then today's tokens. The rest is in the dashboard.
 struct MenuBarContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isOnScreen = false
 
+    // No ScrollView around this: on macOS 27 one without a fixed height collapses to
+    // nothing in a menu-bar window, which left the popover empty.
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.horizontal, 14)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
+        VStack(alignment: .leading, spacing: 14) {
+            if DemoData.isEnabled { SampleDataBanner() }
+            ProviderNoticeView()
+            statusIncidentRow
 
-            Divider()
-
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if DemoData.isEnabled { SampleDataBanner() }
-
-                    limitBanner
-                    ProviderNoticeView()
-                    headroomBanner
-                    usageCard
-                    // With no usage at all, the Today card already asks for the folders.
-                    ForEach(model.limitProviders.filter { !model.snapshot.ledger.isEmpty || model.state(of: $0) != .needsFolderAccess }) { providerCard($0) }
-
-                    // When there is no Claude account session metric, show the local
-                    // 5-hour block countdown so the popover still answers "when does my window reset".
-                    if model.isVisible(.claude), model.snapshot.account?.session == nil,
-                       let block = model.snapshot.claudeCode.activeBlock {
-                        blockHeroCard(block)
-                    }
-
-                }
-                .padding(14)
+            if !liveUsages.isEmpty {
+                LimitFocusView(usages: liveUsages, paceWarnings: paceWarnings)
             }
-            .frame(maxHeight: 540)
+            // With no usage at all, the Today row already asks for the folders.
+            ForEach(model.limitProviders.filter {
+                !isLive($0) && (!model.snapshot.ledger.isEmpty || model.state(of: $0) != .needsFolderAccess)
+            }) { setupRow($0) }
+
+            // When there is no Claude account session metric, show the local
+            // 5-hour block countdown so the popover still answers "when does my window reset".
+            if model.isVisible(.claude), model.snapshot.account?.session == nil,
+               let block = model.snapshot.claudeCode.activeBlock {
+                blockRow(block)
+            }
 
             Divider()
-
+            todayRow
+            Divider()
             footer
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
         }
-        .frame(width: 356)
+        .padding(14)
+        .frame(width: 320)
+        .fixedSize(horizontal: false, vertical: true)
         .tint(Theme.accent)
-        .background(
-            Button("") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .opacity(0)
-                .accessibilityHidden(true)
-        )
-        .task {
+        .background(shortcuts)
+        // Refresh every minute while the popover is on screen, and only then: the view
+        // stays alive after it closes. The automatic refresh covers the rest.
+        .onWindowVisibility { isOnScreen = $0 }
+        .task(id: isOnScreen) {
+            guard isOnScreen else { return }
             while !Task.isCancelled {
                 await model.refresh()
                 try? await Task.sleep(for: .seconds(AppSettings.minimumIntervalSeconds))
             }
         }
-        .task { await model.followLive() }
     }
 
-    // MARK: - Header
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: model.gaugeImage(pointSize: 18))
-                .renderingMode(.original)
-            Text("UsageMeter").font(.headline)
-            Circle()
-                .fill(statusIndicator.color)
-                .frame(width: 7, height: 7)
-                .help(model.snapshot.status?.description ?? "Status unavailable")
-                .accessibilityLabel("Claude status: \(statusIndicator.shortLabel)")
-            Spacer()
-            iconButton("gearshape", help: "Settings (⌘,)") { openSettingsWindow() }
-                .keyboardShortcut(",", modifiers: .command)
-            if model.isRefreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(width: 26, height: 26)
-            } else {
-                iconButton("arrow.clockwise", help: "Refresh now (⌘R)") {
-                    Task { await model.refreshNow() }
-                }
-                .keyboardShortcut("r", modifiers: .command)
-            }
+    /// Work without opening the gear menu.
+    private var shortcuts: some View {
+        Group {
+            Button("") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("") { openSettingsWindow() }.keyboardShortcut(",", modifiers: .command)
+            Button("") { Task { await model.refreshNow() } }.keyboardShortcut("r", modifiers: .command)
+            Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
         }
+        .opacity(0)
+        .accessibilityHidden(true)
     }
+
+    // MARK: - Claude status
 
     @ViewBuilder
     private var statusIncidentRow: some View {
-        if statusIndicator != .none && statusIndicator != .unknown {
+        if model.isVisible(.claude), statusIndicator != .none, statusIndicator != .unknown {
             HStack(spacing: 5) {
                 Circle().fill(statusIndicator.color).frame(width: 6, height: 6)
-                Text(model.snapshot.status?.description ?? statusIndicator.shortLabel)
+                Text("Claude service: \(model.snapshot.status?.description ?? statusIndicator.shortLabel)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -113,189 +89,48 @@ struct MenuBarContentView: View {
         model.snapshot.status?.indicator ?? .unknown
     }
 
-    // MARK: - Provider cards
+    // MARK: - Limits
+
+    private var liveUsages: [ProviderUsage] {
+        model.limitProviders.compactMap { model.snapshot.limits(for: $0) }
+    }
+
+    private func isLive(_ provider: AIProvider) -> Bool {
+        model.snapshot.limits(for: provider) != nil
+    }
+
+    private func setupRow(_ provider: AIProvider) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(provider.displayName).font(.callout.weight(.medium))
+            ProviderSetupView(provider: provider)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Every limit counts here, also one that has no line of its own.
+    private func paceWarnings(_ usage: ProviderUsage, now: Date) -> [String] {
+        usage.metrics.compactMap { item in
+            guard case .exhausts(let timeToLimit, _) = model.projection(for: item.id, item.metric, now: now).status else { return nil }
+            return "\(item.label): at this pace full in about \(Formatting.duration(timeToLimit))"
+        }
+    }
+
+    // MARK: - Today
 
     @ViewBuilder
-    private var limitBanner: some View {
-        let limits = model.visibleProviders.compactMap { provider in
-            model.snapshot.limits(for: provider)?.bindingMetric.map { (provider, $0) }
-        }
-        if let (provider, top) = limits.max(by: { $0.1.metric.percent < $1.1.metric.percent }), top.metric.percent >= 75 {
-            let reset = Formatting.resetDescription(to: top.metric.resetsAt).map { ", resets \($0)" } ?? ""
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(top.metric.percent >= 90 ? Theme.danger : Theme.warning)
-                Text("\(provider.displayName) \(top.label.lowercased()) at \(top.metric.displayPercent)%\(reset)")
-                    .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(9)
-            .background(Theme.warningSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    @ViewBuilder
-    private var headroomBanner: some View {
-        if let best = model.mostHeadroom {
-            HStack(spacing: 7) {
-                Circle().fill(Theme.providerColor(best.provider)).frame(width: 6, height: 6)
-                Text("Most headroom: \(best.provider.displayName), \(max(0, 100 - Int(best.percent.rounded())))% left")
-                    .font(.caption.weight(.medium))
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Theme.providerColor(best.provider).opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private func providerCard(_ provider: AIProvider) -> some View {
-        let state = model.state(of: provider)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Circle().fill(Theme.providerColor(provider)).frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
-                SectionLabel(text: provider.displayName)
-                if case .live(let usage) = state {
-                    if let plan = usage.planLabel, !plan.isEmpty {
-                        Text(plan).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                if provider == .claude { statusIncidentRow }
-                if case .live(let usage) = state { ReadingAge(date: usage.fetchedAt) }
-            }
-            if case .live(let usage) = state {
-                let metrics = shownMetrics(usage)
-                ForEach(Array(metrics.enumerated()), id: \.element.id) { index, item in
-                    metricRow(item, provider: provider, isPrimary: index == 0)
-                }
-            } else {
-                ProviderSetupView(provider: provider)
-            }
-        }
-        .popoverCard()
-    }
-
-    /// AGY also reports buckets for models the user never touches.
-    private func shownMetrics(_ usage: ProviderUsage) -> [ProviderLimitMetric] {
-        guard usage.provider == .antigravity else { return usage.metrics }
-        let used = usage.metrics.filter { $0.id.contains("gemini") || $0.metric.percent > 0 }
-        return used.isEmpty ? usage.metrics : used
-    }
-
-    private func metricRow(_ item: ProviderLimitMetric, provider: AIProvider, isPrimary: Bool) -> some View {
-        let metric = item.metric
-        return TimelineView(.periodic(from: .now, by: 60)) { context in
-            VStack(alignment: .leading, spacing: isPrimary ? 5 : 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if isPrimary {
-                        Text("\(metric.displayPercent)%")
-                            .font(.system(size: 20, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(Theme.numeralColor(metric.percent))
-                            .contentTransition(reduceMotion ? .identity : .numericText())
-                            .animation(reduceMotion ? nil : .snappy, value: metric.displayPercent)
-                    }
-                    Text(item.label).font(.caption.weight(isPrimary ? .medium : .regular)).foregroundStyle(.secondary)
-                    Spacer()
-                    if let reset = Formatting.resetDescription(to: metric.resetsAt, now: context.date) {
-                        Text("resets \(reset)").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                    if !isPrimary {
-                        Text("\(metric.displayPercent)%")
-                            .font(.caption.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(Theme.numeralColor(metric.percent))
-                    }
-                }
-                UsageBar(percent: metric.percent, color: Theme.limitColor(provider, metric.percent),
-                         height: isPrimary ? 6 : 4.5)
-                if case .exhausts(let timeToLimit, _) = model.projection(for: item.id, metric, now: context.date).status {
-                    Label("At this pace you reach it in about \(Formatting.duration(timeToLimit))",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption2).foregroundStyle(Theme.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(provider.displayName) \(item.label)")
-        .accessibilityValue("\(metric.displayPercent) percent used"
-            + (Formatting.resetDescription(to: metric.resetsAt).map { ", resets \($0)" } ?? ""))
-    }
-
-    // MARK: - Where the tokens go
-
-    /// Tokens per day over two weeks, today last.
-    private var recentDays: [Double] {
-        let window = DayWindow(count: 14)
-        let entries = model.snapshot.ledger.within(window).filter { model.isVisible($0.provider) }
-        let days = Dictionary(grouping: entries, by: \.day).mapValues { UsageTotals($0).usage.totalTokens }
-        return days.isEmpty ? [] : window.days.map { Double(days[$0] ?? 0) }
-    }
-
-    /// What is running now, then today's projects.
-    private var usageCard: some View {
-        let today = DayWindow(count: 1)
-        let entries = model.snapshot.ledger.within(today).filter { model.isVisible($0.provider) }
-        let projects = entries.grouped(by: .project)
-        let total = UsageTotals(entries).usage.totalTokens
-        return VStack(alignment: .leading, spacing: 7) {
+    private var todayRow: some View {
+        if model.snapshot.ledger.isEmpty {
+            emptyState
+        } else {
+            let entries = model.snapshot.ledger.within(DayWindow(count: 1)).filter { model.isVisible($0.provider) }
             HStack {
-                SectionLabel(text: "Today")
+                Text("Today")
                 Spacer()
-                #if APPSTORE
-                statusIncidentRow
-                #endif
-                Sparkline(values: recentDays, color: Theme.data).frame(width: 84, height: 18)
-                    .help("The last 14 days")
-                Text(Formatting.tokens(total)).font(.title3.weight(.bold)).monospacedDigit()
+                Text("\(Formatting.tokens(UsageTotals(entries).usage.totalTokens)) tokens").monospacedDigit()
             }
-            if model.snapshot.ledger.isEmpty {
-                emptyState
-            } else {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    let active = LiveUsage.active(model.live, now: context.date)
-                    if !active.isEmpty {
-                        HStack(spacing: 5) {
-                            Image(systemName: "bolt.fill").foregroundStyle(Theme.ok)
-                            Text(active.prefix(2).map(\.item.name).joined(separator: ", ") + (active.count > 2 ? " +\(active.count - 2)" : ""))
-                                .lineLimit(1)
-                            Spacer()
-                            Text("\(Formatting.tokens(LiveUsage.rate(model.live, now: context.date)))/min").monospacedDigit()
-                        }
-                        .font(.caption.weight(.medium))
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                ForEach(projects.prefix(4)) { group in
-                    let tokens = group.totals.usage.totalTokens
-                    VStack(spacing: 3) {
-                        HStack {
-                            Text(group.item.name).lineLimit(1).truncationMode(.middle)
-                            Spacer()
-                            Text(Formatting.tokens(tokens)).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        .font(.caption)
-                        UsageBar(percent: Double(tokens) / Double(max(1, projects[0].totals.usage.totalTokens)) * 100,
-                                 color: Theme.data, height: 4, showsThresholdTicks: false)
-                            .accessibilityHidden(true)
-                    }
-                }
-                if projects.isEmpty {
-                    Text("Nothing used yet today.").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(entries.grouped(by: .model).prefix(3).map { "\($0.item.name) \(Formatting.tokens($0.totals.usage.totalTokens))" }
-                        .joined(separator: " · "))
-                        .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            .font(.callout)
+            .accessibilityElement(children: .combine)
         }
-        .popoverCard()
     }
 
     @ViewBuilder
@@ -331,80 +166,64 @@ struct MenuBarContentView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func blockHeroCard(_ block: UsageBlock) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                SectionLabel(text: "Current 5-hour window")
-                Spacer()
-                Text(Formatting.tokens(block.totalTokens))
-                    .font(.caption.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(Formatting.countdown(to: block.end, now: context.date) ?? "0m")
-                            .font(.system(size: 22, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                        Text("until reset (\(Formatting.clockTime(block.end)))")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    UsageBar(
-                        percent: GaugeGeometry.blockFraction(start: block.start, end: block.end, now: context.date) * 100,
-                        color: Theme.data,
-                        height: 6,
-                        showsThresholdTicks: false)
+    private func blockRow(_ block: UsageBlock) -> some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Claude Code").font(.callout.weight(.medium))
+                    Spacer()
+                    Text(Formatting.countdown(to: block.end, now: context.date) ?? "0m")
+                        .font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
                 }
+                UsageBar(percent: GaugeGeometry.blockFraction(start: block.start, end: block.end, now: context.date) * 100,
+                         color: Theme.data, height: 6, showsThresholdTicks: false)
+                HStack {
+                    Text("5-hour window, resets at \(Formatting.clockTime(block.end))")
+                    Spacer()
+                    Text("\(Formatting.tokens(block.totalTokens)) tokens")
+                }
+                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
         }
-        .popoverCard()
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Footer
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) {
+            Button { openDashboard() } label: {
+                Label("Dashboard", systemImage: "chart.bar.xaxis")
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut("d", modifiers: .command)
+            Spacer()
             #if !APPSTORE
             if let update = model.availableUpdate {
-                Link(destination: update.url) {
-                    Label("Update available: v\(update.version)", systemImage: "arrow.down.circle")
-                        .font(.caption)
-                }
-                .foregroundStyle(Theme.accent)
+                Link("Update to v\(update.version)", destination: update.url)
+                    .font(.caption).foregroundStyle(Theme.accent)
             }
             #endif
-            HStack(spacing: 8) {
-                Button { openDashboard() } label: {
-                    Label("Dashboard", systemImage: "chart.bar.xaxis")
+            if model.isRefreshing { ProgressView().controlSize(.small) }
+            Menu {
+                Button("Settings…") { openSettingsWindow() }
+                Button("Refresh Now") { Task { await model.refreshNow() } }
+                Divider()
+                if let stamp = model.snapshot.lastUpdated {
+                    Text("Updated \(Formatting.relativeUpdated(stamp))")
                 }
-                .keyboardShortcut("d", modifiers: .command)
-                Spacer()
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    if let stamp = model.snapshot.lastUpdated {
-                        Text("Updated \(Formatting.relativeUpdated(stamp, now: context.date))")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Waiting for update…")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Button("Quit") { NSApp.terminate(nil) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .keyboardShortcut("q", modifiers: .command)
+                Button("Quit UsageMeter") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "gearshape").font(.system(size: 13, weight: .medium))
             }
-            .font(.callout)
+            .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+            .foregroundStyle(.secondary)
+            .help("Settings, refresh and quit")
+            .accessibilityLabel("Settings, refresh and quit")
         }
     }
 
     // MARK: - Helpers
-
-    private func iconButton(_ name: String, help: String, _ action: @escaping () -> Void) -> some View {
-        HoverIconButton(name: name, help: help, action: action)
-    }
 
     private func openDashboard() {
         openWindow(id: AppWindowID.dashboard)
@@ -422,45 +241,18 @@ struct MenuBarContentView: View {
 struct ReadingAge: View {
     let date: Date?
 
+    static func text(_ date: Date?, now: Date) -> String? {
+        guard let date, now.timeIntervalSince(date) > 10 * 60 else { return nil }
+        return "as of \(Formatting.relativeUpdated(date, now: now))"
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            if let date, context.date.timeIntervalSince(date) > 10 * 60 {
-                Text("as of \(Formatting.relativeUpdated(date, now: context.date))")
+            if let text = Self.text(date, now: context.date) {
+                Text(text)
                     .font(.caption2).foregroundStyle(.secondary)
                     .help("The provider reports limits only while you use it.")
             }
         }
-    }
-}
-
-private extension View {
-    func popoverCard() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        return padding(11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .quaternarySystemFill), in: shape)
-            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.45), lineWidth: 0.75))
-    }
-}
-
-private struct HoverIconButton: View {
-    let name: String
-    let help: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.primary.opacity(hovering ? 0.08 : 0)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .onHover { hovering = $0 }
-        .help(help)
-        .accessibilityLabel(help)
     }
 }

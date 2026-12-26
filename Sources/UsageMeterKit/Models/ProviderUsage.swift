@@ -29,6 +29,9 @@ public struct ProviderLimitMetric: Codable, Sendable, Equatable, Identifiable {
         self.label = label
         self.metric = metric
     }
+
+    /// A weekly window, as opposed to the short one of about five hours.
+    public var isWeekly: Bool { label.localizedCaseInsensitiveContains("week") }
 }
 
 /// Normalized account usage snapshot for an external AI provider (ChatGPT, AGY).
@@ -66,6 +69,19 @@ public struct ProviderUsage: Codable, Sendable, Equatable {
     /// The limit that will stop the user first.
     public var bindingMetric: ProviderLimitMetric? {
         metrics.max { $0.metric.percent < $1.metric.percent }
+    }
+
+    /// The fullest limit of the other kind: weekly next to a 5-hour one, and the
+    /// other way round. Nil when the provider reports only one kind.
+    public var companionMetric: ProviderLimitMetric? {
+        guard let binding = bindingMetric else { return nil }
+        return metrics.filter { $0.isWeekly != binding.isWeekly }.max { $0.metric.percent < $1.metric.percent }
+    }
+
+    /// Limits close to full that a view showing only the binding one and its companion leaves out.
+    public func furtherMetrics(from percent: Double) -> [ProviderLimitMetric] {
+        let shown = [bindingMetric?.id, companionMetric?.id]
+        return metrics.filter { $0.metric.percent >= percent && !shown.contains($0.id) }
     }
 
     /// Highest utilization across this provider's buckets.

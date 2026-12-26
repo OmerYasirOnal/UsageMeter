@@ -130,27 +130,40 @@ extension AppModel {
         return best
     }
 
-    /// The gauge shown in the menu bar and window headers: one arc per visible
-    /// provider, filled to the limit that will stop the user first.
-    func gaugeImage(pointSize: CGFloat = 16, now: Date = Date()) -> NSImage {
-        let providers = limitProviders
-        func percent(_ provider: AIProvider) -> Double? { snapshot.limits(for: provider)?.bindingMetric?.metric.percent }
-
-        if providers.count >= 2 {
-            return MenuBarGaugeRenderer.render(segments: providers.map { provider in
-                .init(fraction: percent(provider).map(GaugeGeometry.fillFraction(percent:)),
-                      color: NSColor(Theme.providerColor(provider)))
-            }, pointSize: pointSize)
-        }
-        if let provider = providers.first, let percent = percent(provider) {
+    /// The gauge shown in window headers, and in the menu bar when it has no names to
+    /// show or a limit is close: filled to the limit closest to full.
+    /// `percents` narrows it to the limits named next to it. `inMenuBar` makes the gauge a
+    /// template, so macOS draws it like its own icons, until a limit reaches 75%.
+    func gaugeImage(percents: [Double] = [], inMenuBar: Bool = false, pointSize: CGFloat = 16, now: Date = Date()) -> NSImage {
+        let percents = !percents.isEmpty ? percents : limitProviders.compactMap { snapshot.limits(for: $0)?.bindingMetric?.metric.percent }
+        if let percent = percents.max() {
             return MenuBarGaugeRenderer.render(fraction: GaugeGeometry.fillFraction(percent: percent),
-                                               fillColor: NSColor(Theme.gaugeFillColor(percent)), pointSize: pointSize)
+                                               level: LimitLevel(percent: percent),
+                                               fillColor: inMenuBar && percent < 75 ? nil : NSColor(Theme.gaugeFillColor(percent)),
+                                               pointSize: pointSize)
         }
-        // Without limits, a neutral ring shows time passed in the 5-hour block.
+        // Without limits, a neutral dial shows time passed in the 5-hour block.
         // It never escalates: it is a clock, not a quota.
         let elapsed = snapshot.claudeCode.activeBlock.map {
             GaugeGeometry.blockFraction(start: $0.start, end: $0.end, now: now)
         }
-        return MenuBarGaugeRenderer.render(fraction: elapsed, fillColor: NSColor(Theme.dataMuted), pointSize: pointSize)
+        return MenuBarGaugeRenderer.render(fraction: elapsed, level: nil, fillColor: inMenuBar ? nil : NSColor(Theme.dataMuted), pointSize: pointSize)
     }
+
+    /// The limits the menu bar names, in a fixed order so the numbers never swap places.
+    var menuBarLimits: [(provider: AIProvider, percent: Double)] {
+        let all = limitProviders.compactMap { provider in
+            snapshot.limits(for: provider)?.bindingMetric.map { (provider: provider, percent: $0.metric.percent) }
+        }
+        switch settings.menuBarReadout {
+        case .limits: return all.filter { !settings.menuBarHiddenProviders.contains($0.provider) }
+        case .highest: return all.max { $0.percent < $1.percent }.map { [$0] } ?? []
+        case .tokens, .iconOnly: return []
+        }
+    }
+}
+
+extension AIProvider {
+    /// Menu-bar space is scarce.
+    var shortName: String { self == .chatgpt ? "GPT" : displayName }
 }

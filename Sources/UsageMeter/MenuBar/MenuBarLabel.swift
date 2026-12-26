@@ -2,14 +2,11 @@ import AppKit
 import SwiftUI
 import UsageMeterKit
 
-/// The menu-bar item: the provider gauge (see `AppModel.gaugeImage`) plus the
-/// text chosen in Settings.
+/// The menu-bar item: the ring alone, or the text the user chose in Settings.
 ///
-/// Note: AppKit snapshots the menu-bar label to a static image, so a live
-/// `Canvas` silently drops out and breaks the layout. `MenuBarGaugeRenderer`
-/// sidesteps this by pre-rendering the gauge to a colored (non-template)
-/// `NSImage` — shown with `.renderingMode(.original)` so the purple survives the
-/// menu-bar tint — instead of drawing it live.
+/// AppKit takes one image and one text from this label and snapshots them, so
+/// everything written here is a single `Text`, without a live `Canvas` or a
+/// `TimelineView` (its schedule re-arms on every evaluation and the item never appears).
 struct MenuBarLabel: View {
     @ObservedObject var model: AppModel
     let appDelegate: AppDelegate
@@ -18,21 +15,12 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if DemoData.isEnabled {
-                Text("DEMO").font(.system(size: 10, weight: .bold, design: .rounded))
+            if showsRing {
+                let ring = model.gaugeImage(percents: model.menuBarLimits.map(\.percent), inMenuBar: true)
+                Image(nsImage: ring).renderingMode(ring.isTemplate ? .template : .original)
             }
-            // No TimelineView here: the menu-bar label is snapshotted, and a
-            // schedule anchored at `.now` re-arms on every evaluation — the
-            // resulting update loop keeps the status item from ever appearing.
-            // The elapsed-time fill advances on the model's refresh cadence,
-            // which is plenty for a 5-hour window.
-            Image(nsImage: model.gaugeImage())
-                .renderingMode(.original)
-            if let text = readoutText {
-                Text(text).monospacedDigit()
-            }
+            if !readout.isEmpty { Text(readout).monospacedDigit() }
         }
-        .foregroundStyle(tint)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
         .onAppear {
@@ -57,26 +45,20 @@ struct MenuBarLabel: View {
         }
     }
 
-    /// Text shown beside the menu-bar gauge, driven by `AppSettings.menuBarReadout`.
-    private var readoutText: String? {
-        let mode = model.settings.menuBarReadout
-        switch mode {
-        case .iconOnly:
-            return nil
-        case .tokens:
-            let codex = model.snapshot.codexLocal?.today.totalTokens ?? 0
-            return Formatting.tokens(model.snapshot.claudeCode.today.totalTokens + codex)
-        case .highest, .claude, .chatgpt, .antigravity:
-            return displayedPercent.map { "\(Int(max(0, $0).rounded()))%" }
-        }
+    /// Names carry the numbers on a normal day. The ring joins them when one of them
+    /// needs attention: AppKit ignores text color here, so the image has to say it.
+    private var showsRing: Bool {
+        model.menuBarLimits.isEmpty || model.menuBarLimits.contains { $0.percent >= 75 }
     }
 
-    /// The percentage the readout stands for; the highest limit when it shows none.
-    private var displayedPercent: Double? {
-        if let provider = model.settings.menuBarReadout.provider {
-            return model.snapshot.limits(for: provider)?.bindingMetric?.metric.percent
+    private var readout: String {
+        var parts = model.menuBarLimits.map { "\($0.provider.shortName) \(Int(max(0, $0.percent).rounded()))%" }
+        if model.settings.menuBarReadout == .tokens {
+            let codex = model.snapshot.codexLocal?.today.totalTokens ?? 0
+            parts = [Formatting.tokens(model.snapshot.claudeCode.today.totalTokens + codex)]
         }
-        return model.snapshot.peakLimitPercent
+        if DemoData.isEnabled { parts.insert("DEMO", at: 0) }
+        return parts.joined(separator: "  ")
     }
 
     private var accessibilitySummary: String {
@@ -86,20 +68,5 @@ struct MenuBarLabel: View {
             }
         }
         return (["UsageMeter"] + limits).joined(separator: ", ")
-    }
-
-    /// Menu-bar color means "act now": neutral all day, warning/danger only when
-    /// the displayed limit nears, status color only during an incident.
-    private var tint: Color {
-        if let percent = displayedPercent {
-            if percent >= 90 { return Theme.danger }
-            if percent >= 75 { return Theme.warning }
-        }
-        switch model.snapshot.status?.indicator {
-        case .minor?, .major?, .critical?:
-            return model.snapshot.status?.indicator.color ?? .primary
-        default:
-            return .primary
-        }
     }
 }

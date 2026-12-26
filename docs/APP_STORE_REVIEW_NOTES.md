@@ -12,23 +12,25 @@ UsageMeter is a menu-bar utility that shows your own Claude Code and Codex
 token usage, read from log files on this Mac. No account or sign-in is needed.
 
 HOW TO SEE A POPULATED APP (no real data needed):
-1. Launch the app. A Welcome window opens the first time, and the icon appears
-   in the macOS menu bar (top-right). Click it for the popover, or open the app
+1. Launch the app. A Welcome window opens the first time, and a small round gauge
+   appears in the macOS menu bar (top-right). Click it for the popover, or open the app
    again from Finder for the Dashboard. A Dock icon shows only while a window is
    open.
-2. Open Settings from the menu-bar popover (gear icon), and turn ON
+2. In the menu-bar popover, choose Settings from the gear menu, and turn ON
    "Show sample data (preview)". The popover and Dashboard immediately fill
    with synthetic example usage so you can review every screen without any
    real Claude Code history on the test device.
 
 NEW IN 1.4.0 (all with sample data, in the Dashboard's sidebar):
 - Daily Log: tokens per day by project or model; click a day for its details.
-- Live: tokens used right now. Heatmap: projects by day.
-- Compare: two periods, projects or models. Insights: tips computed on the Mac.
+- Live: tokens used right now. Insights: tips computed on the Mac.
 - Limits: ChatGPT limits from Codex's logs and the 5-hour Claude Code window.
+- Heatmap, Compare and Team are off at first. Switch them on under "More" in
+  the sidebar, or in Settings > General. Heatmap: projects by day. Compare:
+  two periods, projects or models. Team: combines ".umteam" statistics files.
 - Codex support: a second, optional folder, ~/.codex.
-- Export button: CSV and PNG files, and ".umteam" statistics files that a
-  team can combine by hand. Nothing is uploaded.
+- Export button: CSV and PNG files, and a ".umteam" file while Team is on.
+  Nothing is uploaded.
 - Settings > Data: "Remove" gives a folder's access back.
 
 ABOUT THE FOLDER-ACCESS PROMPTS:
@@ -61,7 +63,7 @@ store build with **Show sample data** on, on a tidy menu bar:
 
 1. Click the menu bar icon: today's tokens, ChatGPT limits, the 5-hour window.
 2. **Dashboard** › Daily Log: click a day, then switch from Projects to Models.
-3. Live, Heatmap, Compare, Limits, a few seconds each.
+3. Live, Insights, Limits, then **More** to switch on Heatmap and Compare, a few seconds each.
 4. Settings: the sample data switch and the folder list under Data.
 
 ---

@@ -35,7 +35,7 @@ found on your Mac, and you can switch each one on or off.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter popover with sample data: one card of limits per provider">
+  <img src="docs/screenshots/popover.png" width="340" alt="UsageMeter popover with sample data">
 </p>
 
 ---
@@ -44,7 +44,7 @@ found on your Mac, and you can switch each one on or off.
 
 **[Download the latest release](https://github.com/OmerYasirOnal/UsageMeter/releases/latest)**:
 grab `UsageMeter-macOS.zip`, unzip, and drag **UsageMeter.app** into your Applications folder.
-Look for the gauge icon in the menu bar.
+Look for a small round gauge in the menu bar.
 
 Or with **Homebrew**:
 
@@ -64,21 +64,25 @@ Requires **macOS 15 (Sequoia) or later**. Prefer to build it yourself? See
 
 ## Features
 
-- **Menu bar**: a ring with one arc per provider, and optionally a percentage or
-  today's tokens next to it.
-- **Popover**: every limit with its reset time, a warning when your pace would reach
-  a limit before it resets, and today's tokens.
+- **Menu bar**: a small gauge that fills to your fullest limit. From 75% it turns amber with a
+  triangle inside, from 90% red with an exclamation mark. If you want text beside it, choose the highest limit, every provider by name, or
+  today's tokens in Settings.
+- **Popover**: the limit closest to full as a large gauge with its reset time, the other
+  providers as cards you can click to bring forward, a warning when your pace would reach a
+  limit before it resets, and today's tokens.
 - **Daily log**: tokens per day, split by project or exact model. Click a day, project or
   model to see what it was spent on.
 - **Live**: which projects and models are using tokens right now, and how fast.
+- **More, when you want it**: Heatmap, Compare, MCP & Skills and Team are off at first;
+  switch them on under *More* in the sidebar or in Settings.
 - **Heatmap and compare**: every project by day, this period against the one before, and
   two projects or two models side by side.
 - **Insights**: what fills a limit, what changed, long contexts, unusual days, and what to
   try next. They are computed on your Mac, without a model call.
 - **Notifications** at 75% and 90%, on a pace that is too fast, and on a daily token
   budget you set.
-- **Export** to CSV or PNG, and stats-only `.umteam` files a team lead can combine
-  without a server.
+- **Export** to CSV or PNG, and with *Team* on, stats-only `.umteam` files a team lead can
+  combine without a server.
 
 ## Connecting your accounts
 
@@ -120,7 +124,7 @@ make xcodeproj # generate the Xcode app target for App Store archiving (needs Xc
 
 You can also open the package in Xcode: **File ▸ Open… ▸ `Package.swift`**.
 
-When running, look for the **gauge icon** in the menu bar; click it for the popover.
+When running, look for a **small round gauge** in the menu bar; click it for the popover.
 
 > **Why SwiftPM instead of an `.xcodeproj`?** Zero external tooling, the engine is
 > testable headlessly with `swift test`, and the build is reproducible from the

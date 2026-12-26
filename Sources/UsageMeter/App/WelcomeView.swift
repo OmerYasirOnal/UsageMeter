@@ -43,7 +43,7 @@ struct WelcomeView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "menubar.arrow.up.rectangle")
                     .font(.title3).foregroundStyle(Theme.accent)
-                Text("UsageMeter lives in your menu bar: look for the small gauge near the clock. Click it anytime for today's usage.")
+                Text("UsageMeter lives in your menu bar: look for a small round gauge near the clock. Click there anytime for your limits and today's tokens.")
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -66,7 +66,7 @@ struct WelcomeView: View {
     }
 
     private var welcomeIcon: NSImage {
-        MenuBarGaugeRenderer.render(fraction: 0.65, fillColor: NSColor(Theme.data), pointSize: 30)
+        MenuBarGaugeRenderer.render(fraction: 0.65, level: .normal, fillColor: NSColor(Theme.data), pointSize: 30)
     }
 
     /// The one setup step that matters: folder access in the store build, the

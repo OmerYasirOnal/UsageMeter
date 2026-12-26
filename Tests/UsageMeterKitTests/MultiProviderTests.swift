@@ -3,6 +3,49 @@ import XCTest
 
 final class MultiProviderTests: XCTestCase {
 
+    // MARK: - Which limits a compact view shows
+
+    func testCompanionIsTheFullestLimitOfTheOtherKind() {
+        func usage(_ items: [(String, Double)]) -> ProviderUsage {
+            ProviderUsage(provider: .claude, metrics: items.map {
+                ProviderLimitMetric(id: $0.0, label: $0.0, metric: UsageMetric(percent: $0.1, resetsAt: nil))
+            })
+        }
+        let sessionFirst = usage([("Session", 42), ("Weekly", 18), ("Weekly Opus", 31)])
+        XCTAssertEqual(sessionFirst.bindingMetric?.label, "Session")
+        XCTAssertEqual(sessionFirst.companionMetric?.label, "Weekly Opus")
+
+        let weeklyFirst = usage([("Gemini 5-Hour", 16), ("Gemini Weekly", 42)])
+        XCTAssertEqual(weeklyFirst.bindingMetric?.label, "Gemini Weekly")
+        XCTAssertEqual(weeklyFirst.companionMetric?.label, "Gemini 5-Hour")
+
+        // A third limit is only added when it is close to full.
+        let crowded = usage([("Session", 95), ("Weekly", 80), ("Weekly Opus", 90), ("Weekly Fable", 20)])
+        XCTAssertEqual(crowded.furtherMetrics(from: 75).map(\.label), ["Weekly"])
+        XCTAssertEqual(sessionFirst.furtherMetrics(from: 75), [])
+
+        XCTAssertNil(usage([("Weekly", 10), ("Weekly Opus", 20)]).companionMetric)
+        XCTAssertNil(usage([]).companionMetric)
+    }
+
+    // MARK: - Menu-bar setting
+
+    func testOldDefaultReadoutBecomesTheRingOnlyOnce() {
+        func restored(_ saved: String, ringIsDefault: Bool) -> MenuBarReadout? {
+            MenuBarReadout.restored(from: saved, ringIsDefault: ringIsDefault)?.mode
+        }
+        XCTAssertEqual(restored("highest", ringIsDefault: false), .iconOnly)
+        for mode in MenuBarReadout.allCases {
+            XCTAssertEqual(restored(mode.rawValue, ringIsDefault: true), mode, "chosen later, so it stays")
+            if mode != .highest { XCTAssertEqual(restored(mode.rawValue, ringIsDefault: false), mode) }
+        }
+        XCTAssertNil(restored("something else", ringIsDefault: false))
+
+        let single = MenuBarReadout.restored(from: "chatgpt", ringIsDefault: false)
+        XCTAssertEqual(single?.mode, .limits)
+        XCTAssertEqual(single?.only, .chatgpt)
+    }
+
     // MARK: - AntigravityUsageDecoder
 
     func testAntigravityDecodesLiveCLISchema() {

@@ -1,39 +1,14 @@
 import Foundation
 import UsageMeterKit
 
-/// What text (if any) appears next to the menu-bar gauge icon.
-enum MenuBarReadout: String, CaseIterable, Equatable {
-    case highest        // highest active provider % across Claude / ChatGPT / AGY
-    case claude         // Claude session %
-    case chatgpt        // ChatGPT primary limit %
-    case antigravity    // AGY primary limit %
-    case tokens         // today's Claude Code tokens
-    case iconOnly       // gauge ring only
-
+extension MenuBarReadout {
     var label: String {
         switch self {
-        case .highest:     return "Highest limit %"
-        case .claude:      return "Claude %"
-        case .chatgpt:     return "ChatGPT %"
-        case .antigravity: return "AGY %"
-        case .tokens:      return "Today's tokens"
-        case .iconOnly:    return "Icon only"
+        case .iconOnly: return "Gauge only"
+        case .highest:  return "Highest limit"
+        case .limits:   return "Names and percentages"
+        case .tokens:   return "Today's tokens"
         }
-    }
-
-    /// The provider whose limit this shows, if it is tied to one.
-    var provider: AIProvider? {
-        switch self {
-        case .claude: return .claude
-        case .chatgpt: return .chatgpt
-        case .antigravity: return .antigravity
-        case .highest, .tokens, .iconOnly: return nil
-        }
-    }
-
-    /// Choices for the providers currently shown.
-    static func availableCases(for providers: [AIProvider]) -> [MenuBarReadout] {
-        allCases.filter { mode in mode.provider.map(providers.contains) ?? true }
     }
 }
 
@@ -44,8 +19,12 @@ struct AppSettings: Equatable {
     /// Refresh cadence in minutes (clamped to a polite minimum).
     var refreshIntervalMinutes: Double = 3
     var launchAtLogin = false
-    /// What text appears next to the menu-bar gauge icon.
-    var menuBarReadout: MenuBarReadout = defaultMenuBarReadout
+    /// What the menu-bar item shows.
+    var menuBarReadout: MenuBarReadout = .iconOnly
+    /// Providers left out of the menu bar, though still shown everywhere else.
+    var menuBarHiddenProviders: Set<AIProvider> = []
+    /// Dashboard sections that are off until the user asks for them.
+    var extraSections: Set<DashboardSection> = []
     /// Notify at 75/90% and when on track to hit a limit before reset.
     var notificationsEnabled = true
     /// Alert once per day when today's Claude Code usage crosses this many
@@ -62,14 +41,6 @@ struct AppSettings: Equatable {
     var providerVisibility: [AIProvider: Bool] = [:]
 
     static let `default` = AppSettings()
-
-    private static var defaultMenuBarReadout: MenuBarReadout {
-        #if APPSTORE
-        .tokens
-        #else
-        .highest
-        #endif
-    }
 
     /// Minimum polite refresh interval (seconds) regardless of the chosen minutes.
     static let minimumIntervalSeconds: TimeInterval = 60
@@ -96,6 +67,10 @@ struct AppSettings: Equatable {
         static let refreshMinutes = "settings.refreshIntervalMinutes"
         static let launchAtLogin = "settings.launchAtLogin"
         static let menuBarReadout = "settings.menuBarReadout"
+        static let menuBarHiddenProviders = "settings.menuBarHiddenProviders"
+        static let extraSections = "settings.extraDashboardSections"
+        /// Set once `highest` has been read as the old default; see `MenuBarReadout.restored`.
+        static let ringIsDefault = "migration.menuBarRing.v1"
         static let notifications = "settings.notificationsEnabled"
         static let dailyBudgetTokens = "settings.dailyBudgetTokens"
         static let appearance = "settings.appearance"
@@ -144,9 +119,20 @@ struct AppSettings: Equatable {
             settings.refreshIntervalMinutes = defaults.double(forKey: Keys.refreshMinutes)
         }
         settings.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
-        if let raw = defaults.string(forKey: Keys.menuBarReadout),
-           let mode = MenuBarReadout(rawValue: raw) {
+        if let hidden = defaults.stringArray(forKey: Keys.menuBarHiddenProviders) {
+            settings.menuBarHiddenProviders = Set(hidden.compactMap(AIProvider.init))
+        }
+        if let raw = defaults.string(forKey: Keys.menuBarReadout), let (mode, only) = MenuBarReadout.restored(from: raw, ringIsDefault: defaults.bool(forKey: Keys.ringIsDefault)) {
             settings.menuBarReadout = mode
+            if let only { settings.menuBarHiddenProviders = Set(AIProvider.allCases).subtracting([only]) }
+        }
+        if !defaults.bool(forKey: Keys.ringIsDefault) {
+            defaults.set(settings.menuBarReadout.rawValue, forKey: Keys.menuBarReadout)
+            defaults.set(settings.menuBarHiddenProviders.map(\.rawValue).sorted(), forKey: Keys.menuBarHiddenProviders)
+            defaults.set(true, forKey: Keys.ringIsDefault)
+        }
+        if let extra = defaults.stringArray(forKey: Keys.extraSections) {
+            settings.extraSections = Set(extra.compactMap(DashboardSection.init))
         }
         if defaults.object(forKey: Keys.notifications) != nil {
             settings.notificationsEnabled = defaults.bool(forKey: Keys.notifications)
@@ -169,6 +155,8 @@ struct AppSettings: Equatable {
         defaults.set(refreshIntervalMinutes, forKey: Keys.refreshMinutes)
         defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
         defaults.set(menuBarReadout.rawValue, forKey: Keys.menuBarReadout)
+        defaults.set(menuBarHiddenProviders.map(\.rawValue).sorted(), forKey: Keys.menuBarHiddenProviders)
+        defaults.set(extraSections.map(\.rawValue).sorted(), forKey: Keys.extraSections)
         defaults.set(notificationsEnabled, forKey: Keys.notifications)
         defaults.set(dailyBudgetTokens, forKey: Keys.dailyBudgetTokens)
         defaults.set(appearance.rawValue, forKey: Keys.appearance)

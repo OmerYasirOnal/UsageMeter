@@ -48,17 +48,31 @@ private struct GeneralSettingsTab: View {
             }
 
             Section("Menu bar") {
-                Picker("Next to icon", selection: $model.settings.menuBarReadout) {
+                Picker("Show", selection: $model.settings.menuBarReadout) {
                     ForEach(MenuBarReadout.allCases.filter {
-                        $0 == model.settings.menuBarReadout || MenuBarReadout.availableCases(for: model.limitProviders).contains($0)
+                        $0 == model.settings.menuBarReadout || !$0.showsLimits || !model.limitProviders.isEmpty
                     }, id: \.self) { mode in
                         Text(mode.label).tag(mode)
                     }
                 }
-                Text("The ring has one arc per account shown, filled to its highest limit. With no limits it shows how much of the 5-hour window has passed.")
+                if model.settings.menuBarReadout == .limits {
+                    ForEach(model.limitProviders) { provider in
+                        Toggle(provider.displayName, isOn: Binding(
+                            get: { !model.settings.menuBarHiddenProviders.contains(provider) },
+                            set: { if $0 { model.settings.menuBarHiddenProviders.remove(provider) } else { model.settings.menuBarHiddenProviders.insert(provider) } }
+                        ))
+                    }
+                }
+                Text(model.settings.menuBarReadout.showsLimits
+                     ? "Each number is that account's fullest limit, 5-hour or weekly. A colored gauge joins from 75%. If macOS hides the item because the menu bar is full, show fewer names."
+                     : "The gauge fills to your fullest limit. From 75% it turns amber with a triangle inside, from 90% red with an exclamation mark. With no limits it shows how much of the 5-hour window has passed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Section("More dashboard sections") {
+                ExtraSectionToggles()
             }
 
             Section {

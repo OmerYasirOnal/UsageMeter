@@ -77,7 +77,7 @@ struct DashboardView: View {
             .padding(.horizontal, 14).padding(.top, 16)
 
             VStack(spacing: 3) {
-                ForEach(DashboardSection.available) { item in
+                ForEach(sections) { item in
                     let selected = state.section == item
                     Button { state.section = item } label: {
                         HStack(spacing: 9) {
@@ -92,6 +92,20 @@ struct DashboardView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
+                Menu {
+                    ExtraSectionToggles()
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "ellipsis").frame(width: 18)
+                        Text("More")
+                        Spacer()
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .help("Choose which sections are listed here")
             }
             .padding(.horizontal, 10)
 
@@ -110,6 +124,13 @@ struct DashboardView: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 14).padding(.bottom, 16)
             }
+        }
+    }
+
+    /// An extra section stays listed while it is open: links lead there too.
+    private var sections: [DashboardSection] {
+        DashboardSection.available.filter {
+            !$0.isExtra || model.settings.extraSections.contains($0) || state.section == $0
         }
     }
 
@@ -153,7 +174,9 @@ struct DashboardView: View {
             Menu {
                 Button("Usage as CSV…", systemImage: "tablecells") { exportCSV(ledger) }
                 Button("Summary as Image…", systemImage: "photo") { exportImage(ledger) }
-                Button("Team Summary (.umteam)…", systemImage: "person.2") { exportTeamSummary() }
+                if model.settings.extraSections.contains(.team) || state.section == .team {
+                    Button("Team Summary (.umteam)…", systemImage: "person.2") { exportTeamSummary() }
+                }
             } label: {
                 Label("Export", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
             }
@@ -275,5 +298,19 @@ struct DashboardView: View {
         alert.informativeText = message
         alert.alertStyle = .warning
         alert.runModal()
+    }
+}
+
+/// One switch per section that is off by default; used by the sidebar and Settings.
+struct ExtraSectionToggles: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        ForEach(DashboardSection.extras) { section in
+            Toggle(isOn: Binding(
+                get: { model.settings.extraSections.contains(section) },
+                set: { if $0 { model.settings.extraSections.insert(section) } else { model.settings.extraSections.remove(section) } }
+            )) { Label(section.rawValue, systemImage: section.icon) }
+        }
     }
 }

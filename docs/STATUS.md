@@ -22,6 +22,12 @@ Nothing has been published or uploaded.
   session is erased on first launch.
 - The dashboard is built on `snapshot.ledger` (day × project × model). It shows tokens only.
   The price table and all cost code were removed, by Yasir's choice.
+- The menu bar shows only a gauge, filled to the fullest limit: the system color with a dot,
+  amber with a triangle from 75%, red with an exclamation mark from 90%. It is never animated.
+  Names, percentages and tokens are choices in Settings. The popover ("Odak", chosen by
+  Yasir from three designs) shows the limit closest to full large, the other providers as
+  cards, and today's total. Nothing in it repeats: it moves on opening and on a click only. Heatmap, Compare, MCP & Skills and Team are
+  off until switched on: the most-upvoted complaint about similar apps is that they are bloated.
 - Subagent tokens are counted, and the last line of a streamed reply counts instead of the
   first, so totals are higher than in 1.3.
 - Memory: idle about 35 to 50 MB instead of about 210, first scan peaks near 110 MB instead
@@ -34,6 +40,7 @@ Nothing has been published or uploaded.
 ## Before releasing
 
 - [ ] Choose a public contact email for `docs/support.html` (Apple asks for real contact details).
+- [ ] Retake `docs/img/popover*.webp`, `docs/img/dashboard*.webp` and the store screenshots: they show the old design.
 - [ ] Click through the real app once: notifications, exports, sign-in help.
 - [ ] Sandboxed build: grant both folders by hand, then remove one again.
 - [ ] VoiceOver pass over the popover and the Daily Log.

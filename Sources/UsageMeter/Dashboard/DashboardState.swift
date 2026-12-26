@@ -22,6 +22,11 @@ enum DashboardSection: String, CaseIterable, Identifiable {
         #endif
     }
 
+    /// Off until switched on, so the sidebar starts with what everyone needs.
+    var isExtra: Bool { [.heatmap, .compare, .setup, .team].contains(self) }
+
+    static var extras: [DashboardSection] { available.filter(\.isExtra) }
+
     var icon: String {
         switch self {
         case .usage: return "chart.bar.fill"
